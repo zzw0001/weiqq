@@ -1,0 +1,30 @@
+IM Notify (imnotify)
+Copyright (C) 2026 IM Notify contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+This product includes software derived from:
+  NevolutionXposed-fork (https://github.com/VictoriousRaptor/NevolutionXposed-fork),
+  Copyright (C) The Nevolution Project and contributors,
+  originally licensed under the Apache License, Version 2.0.
+
+Upstream projects:
+  NevolutionXposed (https://github.com/notXX/NevolutionXposed), Copyright (C) The Nevolution Project
+  Nevolution, Copyright (C) Oasis Feng and contributors
+
+The migrated WeChat notification decoration, direct reply, image preview, default-image
+download profile logic and related tests originate from NevolutionXposed-fork 3.9.0.
+Those portions remain under the Apache License, Version 2.0 and are used in this
+GPL-3.0 project in compliance with the Apache License, Version 2.0 terms.
+Original copyright headers are preserved in source files.

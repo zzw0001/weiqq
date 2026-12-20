@@ -1,0 +1,55 @@
+package io.github.imnotify.core.config;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class ModuleSettingsTest {
+	@Test public void defaultsKeepUpstreamWeChatBehaviourAndConservativeQqDefaults() {
+		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_ENABLED));
+		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QUICK_REPLY));
+		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_VOICE_TRANSCRIBE));
+		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW));
+		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW_LARGE));
+		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_MARKDOWN));
+		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENABLED));
+		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_IMAGE_PREVIEW));
+		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_QUICK_REPLY));
+		for (String key : ModuleSettings.WECHAT_ENHANCE_KEYS)
+			assertFalse("enhancement must default off: " + key, ModuleSettings.defaultValue(key));
+	}
+
+	@Test public void mergePrefersLocalThenRemoteThenDefault() {
+		Map<String, Boolean> local = new LinkedHashMap<>();
+		local.put(ModuleSettings.KEY_ENABLED, false);
+		local.put(ModuleSettings.KEY_MARKDOWN, true);
+		Map<String, Boolean> remote = new LinkedHashMap<>();
+		remote.put(ModuleSettings.KEY_ENABLED, true);
+		remote.put(ModuleSettings.KEY_IMAGE_PREVIEW, true);
+		Map<String, Boolean> merged = ModuleSettings.merge(local, remote);
+		assertEquals(Boolean.FALSE, merged.get(ModuleSettings.KEY_ENABLED));
+		assertEquals(Boolean.TRUE, merged.get(ModuleSettings.KEY_MARKDOWN));
+		assertEquals(Boolean.TRUE, merged.get(ModuleSettings.KEY_IMAGE_PREVIEW));
+		assertEquals(Boolean.FALSE, merged.get(ModuleSettings.KEY_IMAGE_PREVIEW_LARGE));
+		assertEquals(Boolean.TRUE, merged.get(ModuleSettings.KEY_QUICK_REPLY));
+		assertEquals(Boolean.FALSE, merged.get(ModuleSettings.KEY_QQ_ENABLED));
+		assertEquals(ModuleSettings.BOOLEAN_KEYS.length, merged.size());
+	}
+
+	@Test public void schemaMigrationPreservesUserChoicesAndAddsQqDefaults() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENABLED, true); // hypothetical stored choice must survive
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 16);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENABLED));
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_QUICK_REPLY));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_IMAGE_PREVIEW));
+		Map<String, Boolean> fresh = ModuleSettings.migratedLocalValues(new LinkedHashMap<>(), 1);
+		assertEquals(Boolean.FALSE, fresh.get(ModuleSettings.KEY_IMAGE_PREVIEW));
+		assertEquals(Boolean.FALSE, fresh.get(ModuleSettings.KEY_MARKDOWN));
+	}
+}

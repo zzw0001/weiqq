@@ -1,0 +1,211 @@
+package io.github.imnotify.core.notify;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import androidx.core.app.Person;
+import androidx.core.graphics.drawable.IconCompat;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.app.NotificationCompat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+import io.github.imnotify.core.config.ModuleSettings;
+import io.github.imnotify.core.media.ImageLoadCoordinator;
+import io.github.imnotify.core.media.ImagePreviewProvider;
+import io.github.imnotify.core.media.ImageRequest;
+import io.github.imnotify.core.model.ConversationSnapshot;
+import io.github.imnotify.core.model.NormalizedMessage;
+import io.github.imnotify.core.reply.DirectReplyHandler;
+import io.github.imnotify.core.reply.NotificationActions;
+import io.github.imnotify.core.reply.RemoteInputReplyProxy;
+
+/**
+ * Shared notification rebuild pipeline. It only consumes the normalized conversation model,
+ * an adapter DirectReplyHandler and an adapter ImagePreviewProvider. No host-internal classes
+ * are referenced here; unsupported builds still get a useful, conservative enhancement.
+ */
+public final class GenericNotificationEnhancer implements NotificationEnhancer {
+	private static final int TARGET_IMAGE_WIDTH = 1024;
+	private static final int TARGET_IMAGE_HEIGHT = 768;
+	private static final String REPLY_ACTION_FALLBACK_LABEL = "回复";
+
+	private final String appId;
+	private final ConversationExtractor extractor;
+	@Nullable private final DirectReplyHandler replyHandler;
+	@Nullable private final RemoteInputReplyProxy replyProxy;
+	@Nullable private final ImagePreviewProvider imageProvider;
+	@Nullable private final ImageLoadCoordinator imageCoordinator;
+	private final Handler mainHandler = new Handler(Looper.getMainLooper());
+	private final AtomicLong generations = new AtomicLong();
+
+	public GenericNotificationEnhancer(@NonNull String appId, @NonNull ConversationExtractor extractor,
+			@Nullable DirectReplyHandler replyHandler, @Nullable RemoteInputReplyProxy replyProxy,
+			@Nullable ImagePreviewProvider imageProvider, @Nullable ImageLoadCoordinator imageCoordinator) {
+		this.appId = appId;
+		this.extractor = extractor;
+		this.replyHandler = replyHandler;
+		this.replyProxy = replyProxy;
+		this.imageProvider = imageProvider;
+		this.imageCoordinator = imageCoordinator;
+	}
+
+	@Override @NonNull
+	public EnhancementResult enhance(@NonNull EnhancementRequest request) {
+		try {
+			Notification original = request.notification;
+			if (original == null || original.extras == null) return EnhancementResult.passthrough();
+			// Our own updates (image ready, avatar, reply echo) must never be decorated again.
+			if (original.extras.getBoolean(OWNED_EXTRA, false)) return EnhancementResult.passthrough();
+			ConversationSnapshot snapshot = extractor.extract(request);
+			if (snapshot == null || snapshot.messages().isEmpty()) return EnhancementResult.passthrough();
+			NormalizedMessage latest = snapshot.latestMessage();
+			if (latest == null) return EnhancementResult.passthrough();
+
+			long generation = generations.incrementAndGet();
+			Notification.Action replyAction = createReplyAction(request, snapshot, latest, original);
+			Notification built = build(request.context, original, snapshot, generation, replyAction, null);
+			if (built == null) return EnhancementResult.passthrough();
+
+			scheduleImagePreview(request, snapshot, generation, replyAction);
+			return EnhancementResult.replace(built);
+		} catch (Throwable failure) {
+			// Any failure keeps the host notification exactly as posted.
+			return EnhancementResult.passthrough();
+		}
+	}
+
+	@Nullable
+	private Notification.Action createReplyAction(EnhancementRequest request, ConversationSnapshot snapshot,
+			NormalizedMessage latest, Notification original) {
+		if (!snapshot.isReplyAvailable() || replyHandler == null || replyProxy == null) return null;
+		if (!replyHandler.isAvailable(latest)) return null;
+		DirectReplyHandler.Registration registration = replyHandler.prepare(snapshot, latest, original);
+		if (registration == null) return null;
+		Notification.Action action = replyProxy.createAction(request.id, snapshot.conversationId(),
+				latest.messageId(), registration);
+		return action;
+	}
+
+	@Nullable
+	private Notification build(Context context, Notification original, ConversationSnapshot snapshot,
+			long generation, @Nullable Notification.Action replyAction, @Nullable android.graphics.Bitmap picture) {
+		android.graphics.drawable.Icon smallIcon = original.getSmallIcon();
+		if (smallIcon == null) return null;
+		String channelId = original.getChannelId();
+		if (channelId == null) return null;
+		int flags = original.flags;
+		NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
+				.setSmallIcon(IconCompat.createFromIcon(context, smallIcon))
+				.setContentTitle(snapshot.title())
+				.setWhen(original.when > 0 ? original.when : System.currentTimeMillis())
+				.setShowWhen(true)
+				.setAutoCancel(true)
+				.setOnlyAlertOnce((flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0)
+				.setOngoing((flags & Notification.FLAG_ONGOING_EVENT) != 0)
+				.setContentIntent(original.contentIntent)
+				.setDeleteIntent(original.deleteIntent)
+				.setColor(original.color)
+				.setGroup(original.getGroup())
+				.setCategory(original.category)
+				.setVisibility(original.visibility)
+				.setPriority(original.priority);
+
+		NormalizedMessage latest = snapshot.latestMessage();
+		String latestText = latest == null ? "" : latest.text();
+		if (picture != null && latest != null) {
+			// Generic fallback preview: a single image message replaces the text style.
+			builder.setContentText(latest.text())
+					.setStyle(new NotificationCompat.BigPictureStyle()
+							.bigPicture(picture)
+							.bigLargeIcon((android.graphics.Bitmap) null));
+		} else {
+			Person self = new Person.Builder().setName(snapshot.self().displayName).setKey(snapshot.self().id).build();
+			NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self);
+			for (NormalizedMessage message : snapshot.messages()) {
+				Person person = message.sender().self ? null
+						: new Person.Builder().setName(message.sender().displayName).setKey(message.sender().id).build();
+				String text = message.text().isEmpty() ? " " : message.text();
+				style.addMessage(new NotificationCompat.MessagingStyle.Message(text, message.timestamp(), person));
+			}
+			style.setGroupConversation(snapshot.isGroup());
+			if (snapshot.isGroup() || snapshot.messages().stream().allMatch(m -> m.sender().self))
+				style.setConversationTitle(snapshot.title());
+			builder.setStyle(style);
+			builder.setContentText(latestText.isEmpty() ? " " : latestText);
+		}
+
+		Bundle owned = new Bundle();
+		owned.putBoolean(OWNED_EXTRA, true);
+		owned.putString(ADAPTER_EXTRA, appId);
+		owned.putLong(GENERATION_EXTRA, generation);
+		builder.addExtras(owned);
+		Notification notification = builder.build();
+
+		// Keep the host's non-reply actions in order and append at most one reply action.
+		List<Notification.Action> actions = new ArrayList<>();
+		if (original.actions != null) {
+			for (Notification.Action action : original.actions) {
+				if (action == null || NotificationActions.findFreeFormRemoteInput(action) != null) continue;
+				actions.add(action);
+			}
+		}
+		if (replyAction != null) actions.add(replyAction);
+		notification.actions = actions.isEmpty() ? null : actions.toArray(new Notification.Action[0]);
+		return notification;
+	}
+
+	private void scheduleImagePreview(EnhancementRequest request, ConversationSnapshot snapshot,
+			long generation, @Nullable Notification.Action replyAction) {
+		if (imageProvider == null || imageCoordinator == null || !imageProvider.isEnabled()) return;
+		NormalizedMessage imageMessage = snapshot.latestImageMessage();
+		if (imageMessage == null || imageMessage.image() == null) return;
+		int waitMillis = ModuleSettings.readImageWaitMillis(request.preferences);
+		long deadline = SystemClock.elapsedRealtime() + waitMillis;
+		ImageRequest imageRequest = new ImageRequest(request.context, imageMessage, imageMessage.image(), deadline);
+		final Context appContext = request.context;
+		final int id = request.id;
+		final String tag = request.tag;
+		imageCoordinator.request(imageRequest, TARGET_IMAGE_WIDTH, TARGET_IMAGE_HEIGHT, waitMillis,
+				(token, result) -> {
+					if (result == null) return; // timeout without candidate: keep the original notification
+					mainHandler.post(() -> publishImage(appContext, id, tag, generation, snapshot,
+							replyAction, result.bitmap));
+				});
+	}
+
+	private void publishImage(Context context, int id, String tag, long generation, ConversationSnapshot snapshot,
+			@Nullable Notification.Action replyAction, android.graphics.Bitmap bitmap) {
+		try {
+			NotificationManager manager = context.getSystemService(NotificationManager.class);
+			if (manager == null) { bitmap.recycle(); return; }
+			Notification active = null;
+			for (android.service.notification.StatusBarNotification sbn : manager.getActiveNotifications()) {
+				if (sbn.getId() == id && java.util.Objects.equals(tag, sbn.getTag())) {
+					active = sbn.getNotification();
+					break;
+				}
+			}
+			if (active == null || active.extras == null
+					|| !active.extras.getBoolean(OWNED_EXTRA, false)
+					|| active.extras.getLong(GENERATION_EXTRA, 0) != generation) {
+				bitmap.recycle();
+				return; // notification changed or was removed while the image was loading
+			}
+			Notification updated = build(context, active, snapshot, generation, replyAction, bitmap);
+			if (updated == null) { bitmap.recycle(); return; }
+			manager.notify(tag, id, updated);
+		} catch (Throwable failure) {
+			if (!bitmap.isRecycled()) bitmap.recycle();
+		}
+	}
+
+}
