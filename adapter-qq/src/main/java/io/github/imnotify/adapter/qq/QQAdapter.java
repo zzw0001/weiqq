@@ -48,6 +48,7 @@ public final class QQAdapter implements ImAdapter {
 
 	private final QQVersionSupport versionSupport = new QQVersionSupport();
 	private final AtomicBoolean installed = new AtomicBoolean();
+	private final AtomicBoolean secondaryInstalled = new AtomicBoolean();
 	private volatile AdapterContext adapterContext;
 	private volatile NotificationEnhancer enhancer;
 	private volatile RemoteInputReplyProxy replyProxy;
@@ -77,7 +78,7 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
-						installNotifyHook(context, appContext);
+						installNotifyHook(context, appContext, context.processName);
 					} catch (Throwable failure) {
 						XposedBridge.rethrowFrameworkError(failure);
 						Log.w(TAG, "QQ setup failed type=" + failure.getClass().getSimpleName());
@@ -90,7 +91,62 @@ public final class QQAdapter implements ImAdapter {
 		}
 	}
 
-	private void installNotifyHook(AdapterContext context, Context appContext) {
+	/**
+	 * Probe-only hook for QQ secondary processes: records which process posts notifications.
+	 * No notification rewriting or shared-pipeline enhancement is installed here.
+	 */
+	@Override public void installSecondaryProcess(@NonNull AdapterContext context) {
+		if (!secondaryInstalled.compareAndSet(false, true)) return;
+		if (context.preferences == null
+				|| !ModuleSettings.readBoolean(context.preferences, ModuleSettings.KEY_QQ_ENABLED)) return;
+		try {
+			XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
+				@Override protected void afterHookedMethod(MethodHookParam param) {
+					try {
+						Application app = (Application) param.thisObject;
+						Context appContext = app.getApplicationContext();
+						if (appContext == null || context.appContext() != null) return;
+						context.attachAppContext(appContext);
+						installProbeOnlyHook(appContext, context.processName);
+					} catch (Throwable failure) {
+						XposedBridge.rethrowFrameworkError(failure);
+						Log.w(TAG, "QQ secondary probe setup failed type=" + failure.getClass().getSimpleName());
+					}
+				}
+			});
+		} catch (Throwable failure) {
+			XposedBridge.rethrowFrameworkError(failure);
+			Log.w(TAG, "QQ secondary Application hook failed type=" + failure.getClass().getSimpleName());
+		}
+	}
+
+	private void installProbeOnlyHook(Context appContext, String processName) {
+		try {
+			Method notify = XposedHelpers.findMethodExact(NotificationManager.class, "notify",
+					String.class, int.class, Notification.class);
+			XposedBridge.hookMethod(notify, new XC_MethodHook() {
+				@Override protected void beforeHookedMethod(MethodHookParam param) {
+					try {
+						Notification n = (Notification) param.args[2];
+						if (n == null || n.extras == null) return;
+						if (n.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) return;
+						if (BuildConfig.DEBUG) {
+							Log.i(TAG + ".Probe", QQSignalProbe.describe(n, processName,
+									(String) param.args[0], (int) param.args[1]));
+						}
+					} catch (Throwable failure) {
+						Log.w(TAG, "QQ secondary probe failed type=" + failure.getClass().getSimpleName());
+					}
+				}
+			});
+			if (BuildConfig.DEBUG) Log.i(TAG, "probe_only_ready process=" + processName);
+		} catch (Throwable failure) {
+			XposedBridge.rethrowFrameworkError(failure);
+			Log.w(TAG, "QQ secondary notify hook unavailable type=" + failure.getClass().getSimpleName());
+		}
+	}
+
+	private void installNotifyHook(AdapterContext context, Context appContext, String processName) {
 		final DirectReplyHandler replyHandler = new QQDirectReplyHandler(context);
 		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID, null);
 		final ImagePreviewProvider imageProvider = new QQImagePreviewProvider(context);
@@ -115,10 +171,7 @@ public final class QQAdapter implements ImAdapter {
 						final String tag = (String) param.args[0];
 						final int id = (int) param.args[1];
 						if (BuildConfig.DEBUG) {
-							QQSignalProbe.Signals signals = QQSignalProbe.inspect(n);
-							Log.d(TAG, "signal template=" + (signals.messagingStyle() ? "messaging" : "other")
-									+ " actions=" + signals.hasActions() + " freeForm=" + signals.hasFreeFormRemoteInput()
-									+ " picture=" + signals.hasPicture());
+							Log.i(TAG + ".Probe", QQSignalProbe.describe(n, processName, tag, id));
 						}
 						EnhancementResult result = generic.enhance(new EnhancementRequest(
 								appContext, (NotificationManager) param.thisObject, tag, id, n, context.preferences));
