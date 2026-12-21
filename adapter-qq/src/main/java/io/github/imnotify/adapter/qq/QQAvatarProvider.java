@@ -16,6 +16,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import io.github.imnotify.core.model.ConversationSnapshot;
 import io.github.imnotify.core.notify.ConversationAvatarProvider;
@@ -177,7 +179,7 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 
 			// 2) Kernel avatar file path fallback.
 			final Object service = avatarService();
-			if (service == null) return null;
+			if (service == null) return requestFaceAvatarSync(info);
 			String path = null;
 			if (info.chatType == 2) {
 				long groupCode = info.target == null ? 0L : info.target.peerUin;
@@ -198,10 +200,11 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 					path = (String) getAvatarPathByUin.invoke(service, info.target.peerUin, smallSize);
 				}
 			}
-			if (path == null || path.isEmpty()) return null;
+			if (path == null || path.isEmpty()) return requestFaceAvatarSync(info);
 			final File file = new File(path);
-			if (!file.isFile() || !file.canRead()) return null;
-			return decodeAvatar(path);
+			if (!file.isFile() || !file.canRead()) return requestFaceAvatarSync(info);
+			final Bitmap fromPath = decodeAvatar(path);
+			return fromPath != null ? fromPath : requestFaceAvatarSync(info);
 		} catch (Throwable failure) {
 			return null;
 		}
@@ -231,6 +234,36 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 		}
 	}
 
+	/**
+	 * Blocks the notification-building worker briefly so the very first post already carries
+	 * the real avatar; SystemUI caches the collapsed conversation icon from that first post.
+	 */
+	@Nullable private Bitmap requestFaceAvatarSync(@NonNull TargetInfo info) {
+		if (info.target == null || info.target.peerUin <= 0) return null;
+		try {
+			final Object decoder = faceDecoder();
+			if (decoder == null) return null;
+			final int faceType = info.chatType == 2 ? FACE_TYPE_TROOP : FACE_TYPE_FRIEND;
+			final String id = Long.toString(info.target.peerUin);
+			final String key = faceType + ":" + id;
+			final PendingAvatar pending = new PendingAvatar(null);
+			pendingAvatars.put(key, pending);
+			installDecodeListener(decoder);
+			requestDecodeFace.invoke(decoder, id, faceType, true);
+			if (!pending.latch.await(350L, TimeUnit.MILLISECONDS)) {
+				pendingAvatars.remove(key, pending);
+				return null;
+			}
+			if (pending.bitmap != null) {
+				Log.i(TAG, "avatar_loaded source=face_sync faceType=" + faceType);
+			}
+			return pending.bitmap;
+		} catch (Throwable failure) {
+			if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+			return null;
+		}
+	}
+
 	private void installDecodeListener(@NonNull Object decoder) throws ReflectiveOperationException {
 		if (decodeListenerInstalled) return;
 		synchronized (this) {
@@ -246,20 +279,21 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 			final int faceType = ((Number) args[1]).intValue();
 			final String id = (String) args[2];
 			final Object value = args[3];
-			if (!(value instanceof Bitmap)) {
-				final PendingAvatar failed = pendingAvatars.remove(faceType + ":" + id);
-				if (failed != null) {
-					failed.claimed = true;
-					failed.callback.onAvatar(null);
-				}
-				return;
-			}
-			final Bitmap source = (Bitmap) value;
-			if (source.isRecycled()) return;
 			final PendingAvatar pending = pendingAvatars.remove(faceType + ":" + id);
 			if (pending == null) return;
 			pending.claimed = true;
+			if (!(value instanceof Bitmap) || ((Bitmap) value).isRecycled()) {
+				if (pending.callback != null) pending.callback.onAvatar(null);
+				else pending.latch.countDown();
+				return;
+			}
+			final Bitmap source = (Bitmap) value;
 			final Bitmap copy = source.copy(Bitmap.Config.ARGB_8888, false);
+			if (pending.callback == null) {
+				pending.bitmap = copy;
+				pending.latch.countDown();
+				return;
+			}
 			if (copy != null) {
 				Log.i(TAG, "avatar_loaded source=face_async faceType=" + faceType);
 				// Let the initial notification post finish before reposting with the real avatar.
@@ -373,10 +407,12 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 	}
 
 	private static final class PendingAvatar {
-		final Callback callback;
+		@Nullable final Callback callback;
+		@NonNull final CountDownLatch latch = new CountDownLatch(1);
+		@Nullable volatile Bitmap bitmap;
 		boolean claimed;
 
-		PendingAvatar(@NonNull Callback callback) {
+		PendingAvatar(@Nullable Callback callback) {
 			this.callback = callback;
 		}
 	}
