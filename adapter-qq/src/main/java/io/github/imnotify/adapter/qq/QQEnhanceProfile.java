@@ -34,6 +34,7 @@ final class QQEnhanceProfile {
 	static final String ID_ANTI_REVOKE = "anti_revoke";
 	static final String ID_FLASH_PIC = "flash_pic";
 	static final String ID_DISABLE_CRASH_REPORT = "disable_crash_report";
+	static final String ID_PLUS_MENU = "plus_menu_entry";
 
 	static final String TARGET_CONVERSATION_TITLE_BUTTON =
 			"com.tencent.mobileqq.util.conversationtitlebutton.a";
@@ -141,6 +142,18 @@ final class QQEnhanceProfile {
 	// used by CrashReport to report logs. Its obfuscated method name is never hardcoded.
 	static final String TARGET_QQ_CRASH_REPORT_MANAGER =
 			"com.tencent.qqperf.monitor.crash.QQCrashReportManager";
+
+	// Recent-page "+" plus menu, verified on 9.2.70/13350: PopupMenuDialog.conversationPlusBuild
+	// builds the menu from MenuItem(int, String, String, int) rows and later invokes the passed
+	// OnClickActionListener with the selected row. The hook appends one row and wraps the listener.
+	static final String TARGET_POPUP_MENU_DIALOG = "com.tencent.widget.PopupMenuDialog";
+	static final String TARGET_POPUP_MENU_ITEM = "com.tencent.widget.PopupMenuDialog$MenuItem";
+	static final String TARGET_POPUP_MENU_CLICK_LISTENER =
+			"com.tencent.widget.PopupMenuDialog$OnClickActionListener";
+	static final String TARGET_POPUP_MENU_DISMISS_LISTENER =
+			"com.tencent.widget.PopupMenuDialog$OnDismissListener";
+	static final String METHOD_CONVERSATION_PLUS_BUILD = "conversationPlusBuild";
+	static final String METHOD_POPUP_MENU_ON_CLICK_ACTION = "onClickAction";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

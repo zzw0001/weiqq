@@ -45,6 +45,8 @@ public class QQProfileTest {
 		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
 				QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT));
 		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_PLUS_MENU));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
 				QQEnhanceProfile.ID_MULTI_SELECT_RECALL));
 		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
 				QQEnhanceProfile.ID_ANTI_REVOKE));

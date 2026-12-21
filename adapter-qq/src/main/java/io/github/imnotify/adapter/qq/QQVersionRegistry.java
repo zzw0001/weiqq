@@ -47,6 +47,7 @@ public final class QQVersionRegistry {
 						QQEnhanceProfile.ID_AUTO_ORIGINAL,
 						QQEnhanceProfile.ID_DOWNLOAD_REDIRECT,
 						QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT,
+						QQEnhanceProfile.ID_PLUS_MENU,
 						QQEnhanceProfile.ID_MULTI_SELECT_RECALL,
 						QQEnhanceProfile.ID_ANTI_REVOKE,
 						QQEnhanceProfile.ID_FLASH_PIC,

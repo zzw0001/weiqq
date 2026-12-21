@@ -890,6 +890,7 @@ private val QQ_ENHANCE_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL, "自动勾选原图", "聊天相册半屏面板与全屏相册自动勾选「原图」", Icons.Default.CheckCircle),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT, "下载重定向", "将接收的 QQ 文件重定向保存到指定目录", Icons.Default.Share, dialog = ConfigDialog.QQ_DOWNLOAD_REDIRECT),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT, "聊天语音自动转文本", "聊天界面收到语音消息时自动触发原生转写（仅聊天内）", Icons.Default.Phone),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_PLUS_MENU, "加号菜单 WQ 入口", "在 QQ 首页右上角加号菜单中显示 WQ，点击打开模块设置", Icons.Default.AddCircle),
 )
 
 private val QQ_SYSTEM_TOGGLES = listOf(
@@ -1329,6 +1330,7 @@ private fun keywordsFor(key: String): String = when (key) {
 	ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL -> "原图 高清 自动 勾选 相册 yuantu original"
 	ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT -> "下载 重定向 文件 目录 路径 xiazai wenjian"
 	ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT -> "语音 转文字 聊天 自动 转写 yuyin zhuanwenzi voice to text"
+	ModuleSettings.KEY_QQ_ENHANCE_PLUS_MENU -> "加号 菜单 入口 wq 模块 jiahao caidan"
 	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE -> "热更新 屏蔽 补丁 禁用 regengxin"
 	ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT -> "扫码 登录 跳过 等待 倒计时 saoma denglu"
 	ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK -> "扫码 登录 解除 限制 风险 saoma xianzhi"

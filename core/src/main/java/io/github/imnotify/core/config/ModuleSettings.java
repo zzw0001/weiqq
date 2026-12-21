@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 25;
+	public static final int CURRENT_SCHEMA_VERSION = 26;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -107,6 +107,7 @@ public final class ModuleSettings {
 	public static final String KEY_QQ_ENHANCE_AUTO_ORIGINAL = "QQEnhance.auto_original_image";
 	public static final String KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT = "QQEnhance.download_redirect";
 	public static final String KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT = "QQEnhance.chat_voice_to_text";
+	public static final String KEY_QQ_ENHANCE_PLUS_MENU = "QQEnhance.plus_menu_entry";
 	public static final String KEY_QQ_ENHANCE_MULTI_SELECT_RECALL = "QQEnhance.multi_select_recall";
 	public static final String KEY_QQ_ENHANCE_ANTI_REVOKE = "QQEnhance.anti_revoke";
 	public static final String KEY_QQ_ENHANCE_FLASH_PIC = "QQEnhance.flash_pic";
@@ -131,6 +132,7 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
 			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
 			KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
+			KEY_QQ_ENHANCE_PLUS_MENU,
 			KEY_QQ_ENHANCE_MULTI_SELECT_RECALL,
 			KEY_QQ_ENHANCE_ANTI_REVOKE,
 			KEY_QQ_ENHANCE_FLASH_PIC,
@@ -197,6 +199,7 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
 			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
 			KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
+			KEY_QQ_ENHANCE_PLUS_MENU,
 			KEY_QQ_ENHANCE_MULTI_SELECT_RECALL,
 			KEY_QQ_ENHANCE_ANTI_REVOKE,
 			KEY_QQ_ENHANCE_FLASH_PIC,
@@ -218,6 +221,7 @@ public final class ModuleSettings {
 
 	public static boolean defaultValue(@Nullable String key) {
 		if (KEY_ENABLED.equals(key) || KEY_VOICE_TRANSCRIBE.equals(key) || KEY_QUICK_REPLY.equals(key)) return true;
+		if (KEY_QQ_ENHANCE_PLUS_MENU.equals(key)) return true;
 		if (KEY_WX_SLIM_ME_MOMENTS.equals(key) || KEY_WX_SLIM_ME_FINDER.equals(key)
 				|| KEY_WX_SLIM_ME_CARDS.equals(key) || KEY_WX_SLIM_ME_EMOJI.equals(key)) return true;
 		if (KEY_QQ_ENHANCE_SLIM_ALBUM.equals(key) || KEY_QQ_ENHANCE_SLIM_FAVORITE.equals(key)
