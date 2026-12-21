@@ -465,8 +465,43 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 	val build = remember { runCatching { BuildId.of(context, "com.tencent.mobileqq") }.getOrNull() }
 	val report = remember(build) { support.report(build) }
 	val c = HyperTheme.colors
-	HyperPage("QQ", "通知增强、直接回复、图片预览与界面精简") {
-		item { SupportCard(appName = "QQ", report = report, visibleFeatures = QQ_VISIBLE_FEATURES) }
+	val listState = rememberLazyListState()
+	val scope = rememberCoroutineScope()
+	val focusManager = LocalFocusManager.current
+	var searchQuery by remember { mutableStateOf("") }
+	var searchFocused by remember { mutableStateOf(false) }
+	var highlightKey by remember { mutableStateOf<String?>(null) }
+	var highlightTick by remember { mutableIntStateOf(0) }
+
+	val jumpToEntry: (SearchEntry) -> Unit = { entry ->
+		searchQuery = ""
+		focusManager.clearFocus()
+		searchFocused = false
+		scope.launch {
+			highlightKey = null
+			listState.animateScrollToItem(entry.sectionIndex)
+			highlightKey = entry.key
+			highlightTick += 1
+		}
+	}
+
+	HyperPage("QQ", "通知增强、直接回复、图片预览与界面精简", state = listState) {
+		item {
+			SupportCard(
+				appName = "QQ",
+				report = report,
+				visibleFeatures = QQ_VISIBLE_FEATURES,
+				footer = {
+					QQFeatureSearch(
+						query = searchQuery,
+						onQueryChange = { searchQuery = it },
+						focused = searchFocused,
+						onFocusChange = { searchFocused = it },
+						onJump = jumpToEntry,
+					)
+				},
+			)
+		}
 		item {
 			HyperSection("通知增强") {
 				HyperCard {
@@ -483,6 +518,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "默认关闭；关闭后跳过全部 QQ Hook 安装",
 						checked = settings.bool(ModuleSettings.KEY_QQ_ENABLED),
 						icon = Icons.Default.Notifications,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_ENABLED,
+						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_ENABLED, it) }
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
 					HyperToggleRow(
@@ -490,6 +527,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "在通知直接回复中追加常用短语",
 						checked = settings.bool(ModuleSettings.KEY_QQ_QUICK_REPLY),
 						icon = Icons.AutoMirrored.Filled.Send,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_QUICK_REPLY,
+						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_QUICK_REPLY, it) }
 				}
 			}
@@ -502,16 +541,23 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载",
 						checked = settings.bool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW),
 						icon = Icons.Default.Star,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_IMAGE_PREVIEW,
+						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, it) }
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					ImageWaitControl(settings = settings, qq = true)
+					ImageWaitControl(
+						settings = settings,
+						highlighted = highlightKey == SEARCH_KEY_QQ_IMAGE_WAIT,
+						highlightTick = highlightTick,
+						qq = true,
+					)
 				}
 			}
 		}
-		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure) }
-		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure) }
-		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure) }
-		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure) }
+		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
+		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
+		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
+		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
 		item {
 			HyperCard {
 				HyperNavRow(
@@ -539,6 +585,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "待 QQ 文本样式适配后启用",
 						checked = settings.bool(ModuleSettings.KEY_QQ_MARKDOWN),
 						icon = Icons.Default.Face,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_MARKDOWN,
+						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_MARKDOWN, it) }
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
 					HyperToggleRow(
@@ -546,6 +594,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "需要 QQ 原生已读接口确认后启用",
 						checked = settings.bool(ModuleSettings.KEY_QQ_SWIPE_READ),
 						icon = Icons.Default.CheckCircle,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_SWIPE_READ,
+						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_SWIPE_READ, it) }
 				}
 			}
@@ -1137,9 +1187,10 @@ private fun ToggleSection(
 	}
 }
 
-// ----- WeChat feature search (fuzzy match + suggestion jump) -----
+// ----- WeChat / QQ feature search (fuzzy match + suggestion jump) -----
 
 private const val SEARCH_KEY_IMAGE_WAIT = "wechat_image_wait"
+private const val SEARCH_KEY_QQ_IMAGE_WAIT = "qq_image_wait"
 
 private data class SearchEntry(
 	val key: String,
@@ -1172,6 +1223,26 @@ private fun keywordsFor(key: String): String = when (key) {
 	ModuleSettings.KEY_WX_DISABLE_HOT_UPDATE -> "热更新 禁用 补丁 更新 regengxin tinker"
 	ModuleSettings.KEY_WX_BLOCK_AUTO_BRIGHTNESS -> "亮度 自动 调亮 屏幕 阻止 liangdu pingmu"
 	SEARCH_KEY_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
+	ModuleSettings.KEY_QQ_ENABLED -> "qq 增强 总开关 启用 qq enable"
+	ModuleSettings.KEY_QQ_QUICK_REPLY -> "快速回复 候选 常用短语 通知 回复 quick reply"
+	ModuleSettings.KEY_QQ_IMAGE_PREVIEW -> "qq 图片 预览 通知 压缩图 缩略图 tupian yulan image preview"
+	ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW -> "qq秀 屏蔽 隐藏 标题栏 qq show"
+	ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION -> "游戏 动画 屏蔽 彩蛋 文本 youxi donghua"
+	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER -> "右侧 抽屉 禁用 右滑 youce chouti"
+	ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR -> "侧边栏 精简 隐藏 cebianlan jingjian"
+	ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL -> "原图 高清 自动 勾选 相册 yuantu original"
+	ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT -> "下载 重定向 文件 目录 路径 xiazai wenjian"
+	ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT -> "语音 转文字 聊天 自动 转写 yuyin zhuanwenzi voice to text"
+	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE -> "热更新 屏蔽 补丁 禁用 regengxin"
+	ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT -> "扫码 登录 跳过 等待 倒计时 saoma denglu"
+	ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK -> "扫码 登录 解除 限制 风险 saoma xianzhi"
+	ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL -> "多选 撤回 消息 duoxuan chehui recall"
+	ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE -> "防撤回 撤回 消息 阻止 fangchehui chehui revoke recall"
+	ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC -> "闪照 破解 图片 shanzhao tupian"
+	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT -> "崩溃 日志 上报 屏蔽 拦截 bengkui crash"
+	ModuleSettings.KEY_QQ_MARKDOWN -> "markdown 渲染 预留"
+	ModuleSettings.KEY_QQ_SWIPE_READ -> "划除 已读 预留 yidu"
+	SEARCH_KEY_QQ_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
 	else -> ""
 }
 
@@ -1197,6 +1268,31 @@ private val WECHAT_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
 	ModuleSettings.KEY_WX_BLOCK_SPLASH_ADS,
 	ModuleSettings.KEY_WX_DOWNLOAD_REDIRECT,
 ).mapNotNull { key -> WECHAT_SEARCH_ENTRIES.firstOrNull { it.key == key } }
+
+private val QQ_SEARCH_ENTRIES: List<SearchEntry> = listOf(
+	SearchEntry(ModuleSettings.KEY_QQ_ENABLED, "启用 QQ 增强", "关闭后跳过全部 QQ Hook 安装", "通知增强", 1, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_QQ_ENABLED)),
+	SearchEntry(ModuleSettings.KEY_QQ_QUICK_REPLY, "快速回复候选", "在通知直接回复中追加常用短语", "通知增强", 1, Icons.AutoMirrored.Filled.Send, keywordsFor(ModuleSettings.KEY_QQ_QUICK_REPLY)),
+	SearchEntry(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, "通知内显示图片", "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载", "图片预览", 2, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_QQ_IMAGE_PREVIEW)),
+	SearchEntry(SEARCH_KEY_QQ_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 2, Icons.Default.Settings, keywordsFor(SEARCH_KEY_QQ_IMAGE_WAIT)),
+) + QQ_ENHANCE_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "聊天与界面增强", 3, it.icon, keywordsFor(it.key))
+} + QQ_SYSTEM_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "系统与登录增强", 4, it.icon, keywordsFor(it.key))
+} + QQ_HIGH_RISK_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "高风险 · 消息操作", 5, it.icon, keywordsFor(it.key))
+} + QQ_DIAG_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "崩溃与诊断", 6, it.icon, keywordsFor(it.key))
+} + listOf(
+	SearchEntry(ModuleSettings.KEY_QQ_MARKDOWN, "Markdown 渲染（预留）", "待 QQ 文本样式适配后启用", "其他", 9, Icons.Default.Face, keywordsFor(ModuleSettings.KEY_QQ_MARKDOWN)),
+	SearchEntry(ModuleSettings.KEY_QQ_SWIPE_READ, "划除已读（预留）", "需要 QQ 原生已读接口确认后启用", "其他", 9, Icons.Default.CheckCircle, keywordsFor(ModuleSettings.KEY_QQ_SWIPE_READ)),
+)
+
+private val QQ_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
+	ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE,
+	ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC,
+	ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL,
+	ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
+).mapNotNull { key -> QQ_SEARCH_ENTRIES.firstOrNull { it.key == key } }
 
 private fun isSubsequence(needle: String, haystack: String): Boolean {
 	if (needle.isEmpty()) return true
@@ -1232,36 +1328,40 @@ private fun fuzzyScore(query: String, entry: SearchEntry): Int {
 	return total
 }
 
-private fun searchWeChatEntries(query: String): List<SearchEntry> {
+private fun searchEntries(entries: List<SearchEntry>, query: String): List<SearchEntry> {
 	if (query.isBlank()) return emptyList()
-	return WECHAT_SEARCH_ENTRIES
+	return entries
 		.mapNotNull { entry -> fuzzyScore(query, entry).takeIf { it > 0 }?.let { entry to it } }
 		.sortedByDescending { it.second }
 		.map { it.first }
 }
 
 @Composable
-private fun WeChatFeatureSearch(
+private fun FeatureSearch(
 	query: String,
 	onQueryChange: (String) -> Unit,
 	focused: Boolean,
 	onFocusChange: (Boolean) -> Unit,
 	onJump: (SearchEntry) -> Unit,
+	placeholder: String,
+	entries: List<SearchEntry>,
+	suggestions: List<SearchEntry>,
+	emptyHint: String,
 ) {
 	val c = HyperTheme.colors
 	Column(Modifier.fillMaxWidth()) {
 		HyperSearchField(
 			value = query,
 			onValueChange = onQueryChange,
-			placeholder = "搜索功能，如：防撤回、原图、开屏",
+			placeholder = placeholder,
 			onFocusChanged = onFocusChange,
 		)
 		if (query.isNotBlank()) {
-			val results = remember(query) { searchWeChatEntries(query) }
+			val results = remember(query) { searchEntries(entries, query) }
 			Spacer(Modifier.height(6.dp))
 			if (results.isEmpty()) {
 				Text(
-					text = "未找到相关功能，试试「撤回」「图片」「广告」等关键词",
+					text = emptyHint,
 					color = c.textSecondary,
 					fontSize = 12.sp,
 					modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
@@ -1281,12 +1381,54 @@ private fun WeChatFeatureSearch(
 				fontWeight = FontWeight.Medium,
 				modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
 			)
-			WECHAT_QUICK_SUGGESTIONS.forEachIndexed { index, entry ->
+			suggestions.forEachIndexed { index, entry ->
 				if (index > 0) HyperDivider(startInset = 44.dp)
 				SearchSuggestionRow(entry) { onJump(entry) }
 			}
 		}
 	}
+}
+
+@Composable
+private fun WeChatFeatureSearch(
+	query: String,
+	onQueryChange: (String) -> Unit,
+	focused: Boolean,
+	onFocusChange: (Boolean) -> Unit,
+	onJump: (SearchEntry) -> Unit,
+) {
+	FeatureSearch(
+		query = query,
+		onQueryChange = onQueryChange,
+		focused = focused,
+		onFocusChange = onFocusChange,
+		onJump = onJump,
+		placeholder = "搜索功能，如：防撤回、原图、开屏",
+		entries = WECHAT_SEARCH_ENTRIES,
+		suggestions = WECHAT_QUICK_SUGGESTIONS,
+		emptyHint = "未找到相关功能，试试「撤回」「图片」「广告」等关键词",
+	)
+}
+
+@Composable
+private fun QQFeatureSearch(
+	query: String,
+	onQueryChange: (String) -> Unit,
+	focused: Boolean,
+	onFocusChange: (Boolean) -> Unit,
+	onJump: (SearchEntry) -> Unit,
+) {
+	FeatureSearch(
+		query = query,
+		onQueryChange = onQueryChange,
+		focused = focused,
+		onFocusChange = onFocusChange,
+		onJump = onJump,
+		placeholder = "搜索功能，如：防撤回、闪照、原图",
+		entries = QQ_SEARCH_ENTRIES,
+		suggestions = QQ_QUICK_SUGGESTIONS,
+		emptyHint = "未找到相关功能，试试「撤回」「闪照」「原图」等关键词",
+	)
 }
 
 @Composable
