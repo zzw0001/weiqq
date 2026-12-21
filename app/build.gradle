@@ -4,6 +4,12 @@ plugins {
 	id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+def signingPropertiesFile = rootProject.file('signing.properties')
+def signingProperties = new Properties()
+if (signingPropertiesFile.exists()) {
+	signingPropertiesFile.withInputStream { signingProperties.load(it) }
+}
+
 android {
 	namespace 'io.github.imnotify.app'
 	compileSdk 37
@@ -36,12 +42,26 @@ android {
 		}
 	}
 
+	signingConfigs {
+		release {
+			if (signingPropertiesFile.exists()) {
+				storeFile file(signingProperties['storeFile'])
+				storePassword signingProperties['storePassword']
+				keyAlias signingProperties['keyAlias']
+				keyPassword signingProperties['keyPassword']
+			}
+		}
+	}
+
 	buildTypes {
 		debug {
 			minifyEnabled false
 		}
 		release {
 			minifyEnabled false
+			if (signingPropertiesFile.exists()) {
+				signingConfig signingConfigs.release
+			}
 		}
 	}
 }
