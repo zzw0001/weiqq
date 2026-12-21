@@ -381,47 +381,54 @@ final class AntiRevokeIndicator {
 
 		private String resolveDisplayName(@NonNull Object message, @NonNull Object record)
 				throws IllegalAccessException {
-			// B0() is AIOMsgItem's remark-preferring display name (contact remark, then card/nick).
-			try {
-				final Object value = getRemarkName.invoke(message);
-				if (value instanceof CharSequence) {
-					final String text = value.toString().trim();
-					if (!text.isEmpty()) return text;
-				}
-			} catch (Throwable ignored) {
-				// Try the kernel profile cache next.
-			}
-			// Kernel profile cache: CoreInfo.remark first, then CoreInfo.nick.
+			final int chat = chatType.getInt(record);
+			final String peer = stringField(peerUid, record);
+			final String sender = stringField(senderUid, record);
+			// Kernel profile cache: CoreInfo.remark first, then CoreInfo.nick. Query it before the
+			// view-model name because AIOMsgItem.B0() falls back to the raw QQ number (senderUin)
+			// when a just-received message has not resolved its remark/nickname yet.
 			if (nameResolver != null) {
-				final int chat = chatType.getInt(record);
-				final String peer = stringField(peerUid, record);
-				final String sender = stringField(senderUid, record);
 				String uid = chat == 1 ? peer : sender;
 				if (uid.isEmpty()) uid = chat == 1 ? sender : peer;
 				final String resolved = nameResolver.lookup(uid);
-				if (resolved != null && !resolved.trim().isEmpty()) return resolved.trim();
+				if (resolved != null && isUsableName(resolved)) return resolved.trim();
 			}
-			// Last fallbacks: the raw sender nickname and message record fields.
-			try {
-				final Object value = getNickName.invoke(message);
-				if (value instanceof CharSequence) {
-					final String text = value.toString().trim();
-					if (!text.isEmpty()) return text;
+			// AIOMsgItem.B0()/B() prefer remark, then card/nick; reject pure QQ-number fallbacks.
+			for (Method getter : new Method[]{getRemarkName, getNickName}) {
+				try {
+					final Object value = getter.invoke(message);
+					if (value instanceof CharSequence && isUsableName(value.toString())) {
+						return value.toString().trim();
+					}
+				} catch (Throwable ignored) {
+					// Try the next name source.
 				}
-			} catch (Throwable ignored) {
-				// Fall through to record fields.
 			}
 			// Raw message record fields.
 			final Field[] candidates = new Field[]{
 					sendRemarkName, sendNickName, sendMemberName, peerName};
 			for (Field field : candidates) {
 				final Object value = field.get(record);
-				if (value instanceof String) {
-					final String text = ((String) value).trim();
-					if (!text.isEmpty()) return text;
+				if (value instanceof String && isUsableName((String) value)) {
+					return ((String) value).trim();
 				}
 			}
 			return "";
+		}
+
+		private static boolean isUsableName(@Nullable String value) {
+			if (value == null) return false;
+			final String text = value.trim();
+			if (text.isEmpty()) return false;
+			boolean digits = true;
+			for (int i = 0; i < text.length(); i++) {
+				final char c = text.charAt(i);
+				if (c < '0' || c > '9') {
+					digits = false;
+					break;
+				}
+			}
+			return !digits;
 		}
 
 		private static String stringField(@NonNull Field field, @NonNull Object target)
