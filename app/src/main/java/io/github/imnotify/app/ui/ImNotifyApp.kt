@@ -711,16 +711,6 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
 		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
 		item {
-			HyperCard {
-				HyperNavRow(
-					title = "Hook 异常记录",
-					subtitle = "查看 Hook 异常捕获与自动回退记录（仅元数据）",
-					icon = Icons.Default.Warning,
-					onClick = { onConfigure(ConfigDialog.HOOK_FAILURES) },
-				)
-			}
-		}
-		item {
 			Text(
 				text = "扩展功能仅对已适配的 QQ 版本生效；每个 Hook 独立捕获异常并自动回退原生行为。修改配置后需重启 QQ。",
 				color = c.textSecondary,
