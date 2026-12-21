@@ -22,6 +22,21 @@ public class ModuleSettingsTest {
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_QUICK_REPLY));
 		for (String key : ModuleSettings.WECHAT_ENHANCE_KEYS)
 			assertFalse("enhancement must default off: " + key, ModuleSettings.defaultValue(key));
+		for (String key : ModuleSettings.QQ_ENHANCE_KEYS)
+			assertFalse("QQ enhancement must default off: " + key, ModuleSettings.defaultValue(key));
+		for (String key : ModuleSettings.QQ_SLIM_SIDEBAR_KEYS)
+			assertTrue("QQ sidebar entry should default on: " + key, ModuleSettings.defaultValue(key));
+	}
+
+	@Test public void schema19AddsQqEnhanceKeysWithoutOverwritingStoredChoices() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER, true);
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_SLIM_ALBUM, false);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 18);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_SLIM_ALBUM));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW));
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_SLIM_FAVORITE));
 	}
 
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {

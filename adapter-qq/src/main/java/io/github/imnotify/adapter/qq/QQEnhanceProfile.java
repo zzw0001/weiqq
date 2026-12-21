@@ -1,0 +1,46 @@
+package io.github.imnotify.adapter.qq;
+
+/**
+ * QQ 9.2.70 (13350) enhancement anchors verified by decompiling the installed APK. Every name is
+ * gated by {@link QQVersionRegistry#supportsEnhance} and re-validated by reflection (class,
+ * method modifiers, parameter types and return type) before a hook is installed, so a mismatched
+ * build fails closed and keeps QQ's native behavior.
+ *
+ * Verified facts for 9.2.70/13350:
+ * - conversationtitlebutton.a is ConversationTitleBtnConfig; its no-arg boolean method decides
+ *   whether a title button config is valid (QQ Show icon entry);
+ * - DrawerFrameViewGroup has a private boolean (float, String) interception decision; negative dx
+ *   is the left swipe that pulls the right drawer;
+ * - aio.animation.u.q(BaseQQAppInterface, ArrayList, boolean, b, boolean, container, int, boolean)
+ *   receives matched animation rules; config.a.m() holds the rule's keyword list;
+ * - parts.QQSettingMeMenuPanelPartV3.onInitView(View) fills an ArrayList of items wrapping
+ *   QQSettingMeBizBean and refreshes an AsyncListDifferDelegationAdapter via setItems(List).
+ */
+final class QQEnhanceProfile {
+	static final String VERSION_NAME = "9.2.70";
+	static final long VERSION_CODE = 13350L;
+
+	static final String ID_HIDE_QQ_SHOW = "hide_qq_show";
+	static final String ID_BLOCK_AI_EGG_ANIMATION = "block_ai_egg_animation";
+	static final String ID_DISABLE_RIGHT_DRAWER = "disable_right_drawer";
+	static final String ID_SLIM_SIDEBAR = "slim_sidebar";
+
+	static final String TARGET_CONVERSATION_TITLE_BUTTON =
+			"com.tencent.mobileqq.util.conversationtitlebutton.a";
+	static final String TARGET_DRAWER_FRAME =
+			"com.tencent.aio.frame.drawer.DrawerFrameViewGroup";
+	static final String TARGET_AIO_ANIMATION_DETECTOR =
+			"com.tencent.mobileqq.aio.animation.u";
+	static final String TARGET_AIO_ANIMATION_RULE =
+			"com.tencent.mobileqq.aio.animation.config.a";
+	static final String TARGET_SETTING_ME_PANEL =
+			"com.tencent.mobileqq.parts.QQSettingMeMenuPanelPartV3";
+	static final String TARGET_SETTING_ME_BEAN =
+			"com.tencent.mobileqq.activity.qqsettingme.config.QQSettingMeBizBean";
+
+	static final String METHOD_ON_INIT_VIEW = "onInitView";
+	static final String METHOD_SET_ITEMS = "setItems";
+	static final String METHOD_RULE_KEYWORDS = "m";
+
+	private QQEnhanceProfile() {}
+}

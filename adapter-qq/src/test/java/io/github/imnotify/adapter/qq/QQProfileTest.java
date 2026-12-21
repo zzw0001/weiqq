@@ -1,8 +1,10 @@
 package io.github.imnotify.adapter.qq;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -19,5 +21,23 @@ public class QQProfileTest {
 	@Test public void imageMessageIdentityPrefixIsParsed() {
 		assertEquals(Long.valueOf(42L), QQConversationExtractor.parseQqMessageId("qqmsg|42"));
 		assertNull(QQConversationExtractor.parseQqMessageId("other|42"));
+	}
+
+	@Test public void enhancementRegistryOnlyMatchesExactBuildAndKnownIds() {
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_HIDE_QQ_SHOW));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_DISABLE_RIGHT_DRAWER));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_SLIM_SIDEBAR));
+		assertFalse(QQVersionRegistry.supportsEnhance("9.2.70", 13351L,
+				QQEnhanceProfile.ID_HIDE_QQ_SHOW));
+		assertFalse(QQVersionRegistry.supportsEnhance("9.2.71", 13350L,
+				QQEnhanceProfile.ID_HIDE_QQ_SHOW));
+		assertFalse(QQVersionRegistry.supportsEnhance("9.2.70", 13350L, "unknown_id"));
+		assertFalse(QQVersionRegistry.supportsEnhance(null, 13350L,
+				QQEnhanceProfile.ID_HIDE_QQ_SHOW));
 	}
 }

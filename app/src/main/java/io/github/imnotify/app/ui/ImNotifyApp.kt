@@ -93,7 +93,7 @@ private enum class Screen(val label: String, val icon: ImageVector) {
 	ABOUT("关于", Icons.Default.Info),
 }
 
-private enum class ConfigDialog { SLIM_ME, DOWNLOAD_REDIRECT }
+private enum class ConfigDialog { SLIM_ME, QQ_SLIM_SIDEBAR, DOWNLOAD_REDIRECT }
 
 private data class FeatureToggle(
 	val key: String,
@@ -134,7 +134,7 @@ fun ImNotifyApp(settings: SettingsRepository) {
 			when (screen) {
 				Screen.HOME -> HomeScreen(settings, onOpen = { screen = it })
 				Screen.WECHAT -> WeChatScreen(settings, onConfigure = { activeDialog = it })
-				Screen.QQ -> QQScreen(settings)
+				Screen.QQ -> QQScreen(settings, onConfigure = { activeDialog = it })
 				Screen.ABOUT -> AboutScreen()
 			}
 			HyperBottomBar(
@@ -147,6 +147,7 @@ fun ImNotifyApp(settings: SettingsRepository) {
 			)
 			when (activeDialog) {
 				ConfigDialog.SLIM_ME -> SlimMeConfigDialog(settings) { activeDialog = null }
+				ConfigDialog.QQ_SLIM_SIDEBAR -> QQSlimSidebarConfigDialog(settings) { activeDialog = null }
 				ConfigDialog.DOWNLOAD_REDIRECT -> DownloadRedirectDialog(settings) { activeDialog = null }
 				null -> Unit
 			}
@@ -270,7 +271,7 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit) {
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
 					HyperNavRow(
 						title = "QQ",
-						subtitle = "通用通知增强（Hook 骨架，版本适配进行中）",
+						subtitle = "通知重建 · 直接回复 · 图片预览 · 扩展增强",
 						icon = Icons.Default.Email,
 						trailingText = if (qqEnabled) "已开启" else "已关闭",
 						trailingActive = qqEnabled,
@@ -437,13 +438,13 @@ private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialo
 }
 
 @Composable
-private fun QQScreen(settings: SettingsRepository) {
+private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -> Unit) {
 	val context = LocalContext.current
 	val support = remember { QQVersionSupport() }
 	val build = remember { runCatching { BuildId.of(context, "com.tencent.mobileqq") }.getOrNull() }
 	val report = remember(build) { support.report(build) }
 	val c = HyperTheme.colors
-	HyperPage("QQ", "通知增强、直接回复与图片预览") {
+	HyperPage("QQ", "通知增强、直接回复、图片预览与界面精简") {
 		item { SupportCard(appName = "QQ", report = report, visibleFeatures = QQ_VISIBLE_FEATURES) }
 		item {
 			HyperSection("通知增强") {
@@ -486,6 +487,16 @@ private fun QQScreen(settings: SettingsRepository) {
 				}
 			}
 		}
+		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure) }
+		item {
+			Text(
+				text = "扩展功能仅对已适配的 QQ 版本生效；每个 Hook 独立捕获异常并自动回退原生行为。修改配置后需重启 QQ。",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				lineHeight = 17.sp,
+				modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+			)
+		}
 		item {
 			HyperSection("其他") {
 				HyperCard {
@@ -510,9 +521,9 @@ private fun QQScreen(settings: SettingsRepository) {
 				HyperCard(contentPadding = PaddingValues(16.dp)) {
 					val notes = listOf(
 						"已完成：通知重建、文字直接回复、通知图片预览/非原图压缩图",
-						"后续将按批次加入：聊天内语音转文本、下载重定向、自动原图、扫码增强",
+						"第二批已完成：屏蔽 QQ 秀、屏蔽游戏动画、禁用聊天右侧抽屉、精简侧边栏",
+						"后续将按批次加入：热更新屏蔽、扫码增强、自动原图、下载重定向、聊天语音转文本",
 						"高风险功能（防撤回、多选撤回、闪照破解）将默认关闭并提供明确风险提示",
-						"扩展功能（侧栏精简、屏蔽 QQ 秀、动画/热更新屏蔽等）单独开关、独立回退",
 					)
 					notes.forEach { note ->
 						Row(Modifier.padding(vertical = 5.dp)) {
@@ -688,6 +699,23 @@ private val SLIM_ME_OPTIONS = listOf(
 	FeatureToggle(ModuleSettings.KEY_WX_SLIM_ME_EMOJI, "隐藏「表情」", "隐藏「我」页面中的表情入口", Icons.Default.Face),
 )
 
+private val QQ_ENHANCE_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW, "屏蔽 QQ 秀", "隐藏消息界面标题栏的超级 QQ 秀图标", Icons.Default.Favorite),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION, "屏蔽游戏动画", "屏蔽特定文本消息触发的游戏相关弹出动画（AIO 彩蛋）", Icons.Default.PlayArrow),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER, "禁用聊天右侧抽屉", "屏蔽聊天界面右滑拉起的右侧抽屉，不钳制全局触摸事件", Icons.Default.Lock),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR, "精简侧边栏", "隐藏左侧边栏中不需要的入口", Icons.Default.Person, dialog = ConfigDialog.QQ_SLIM_SIDEBAR),
+)
+
+private val QQ_SLIM_SIDEBAR_OPTIONS = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_ALBUM, "隐藏「相册」", "隐藏侧边栏中的相册入口", Icons.Default.Star),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_FAVORITE, "隐藏「收藏」", "隐藏侧边栏中的收藏入口", Icons.Default.Favorite),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_DOCUMENT, "隐藏「文件」", "隐藏侧边栏中的文件入口", Icons.Default.Email),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_WALLET, "隐藏「钱包」", "隐藏侧边栏中的钱包入口", Icons.Default.ShoppingCart),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_VIP_IDENTITY, "隐藏「会员中心」", "隐藏侧边栏中的会员中心入口", Icons.Default.Star),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_DECORATION, "隐藏「个性装扮」", "隐藏侧边栏中的个性装扮入口", Icons.Default.Face),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_VIP_CARD, "隐藏「免流量」", "隐藏侧边栏中的免流量卡片及其分隔线", Icons.Default.Settings),
+)
+
 @Composable
 private fun SupportCard(
 	appName: String,
@@ -853,6 +881,45 @@ private fun SlimMeConfigDialog(settings: SettingsRepository, onDismiss: () -> Un
 			HyperSecondaryButton("取消", onDismiss, Modifier.weight(1f))
 			HyperPrimaryButton("保存", {
 				SLIM_ME_OPTIONS.forEach { settings.setBool(it.key, flags[it.key] ?: false) }
+				onDismiss()
+			}, Modifier.weight(1.2f))
+		},
+	)
+}
+
+@Composable
+private fun QQSlimSidebarConfigDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
+	val c = HyperTheme.colors
+	var flags by remember {
+		mutableStateOf(QQ_SLIM_SIDEBAR_OPTIONS.associate { it.key to settings.bool(it.key) })
+	}
+	HyperDialog(
+		title = "精简 QQ 侧边栏",
+		onDismiss = onDismiss,
+		content = {
+			Text(
+				"隐藏 QQ 左侧边栏中不需要的入口",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				modifier = Modifier.padding(bottom = 6.dp),
+			)
+			QQ_SLIM_SIDEBAR_OPTIONS.forEachIndexed { index, toggle ->
+				if (index > 0) HyperDivider(50.dp)
+				val checked = flags[toggle.key] ?: false
+				HyperToggleRow(
+					title = toggle.title,
+					subtitle = toggle.subtitle,
+					checked = checked,
+					icon = toggle.icon,
+					rowPadding = PaddingValues(vertical = 10.dp),
+					onCheckedChange = { flags = flags + (toggle.key to it) },
+				)
+			}
+		},
+		actions = {
+			HyperSecondaryButton("取消", onDismiss, Modifier.weight(1f))
+			HyperPrimaryButton("保存", {
+				QQ_SLIM_SIDEBAR_OPTIONS.forEach { settings.setBool(it.key, flags[it.key] ?: false) }
 				onDismiss()
 			}, Modifier.weight(1.2f))
 		},

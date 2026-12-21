@@ -86,6 +86,12 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
+						try {
+							QQEnhanceHooks.install(context);
+						} catch (Throwable failure) {
+							XposedBridge.rethrowFrameworkError(failure);
+							Log.w(TAG, "QQ enhance setup failed type=" + failure.getClass().getSimpleName());
+						}
 						BuildId build = null;
 						boolean directReplySupported = false;
 						boolean imageSupported = false;
@@ -125,6 +131,12 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
+						try {
+							QQEnhanceHooks.install(context);
+						} catch (Throwable failure) {
+							XposedBridge.rethrowFrameworkError(failure);
+							Log.w(TAG, "QQ secondary enhance setup failed type=" + failure.getClass().getSimpleName());
+						}
 						installProbeOnlyHook(appContext, context.processName);
 					} catch (Throwable failure) {
 						XposedBridge.rethrowFrameworkError(failure);

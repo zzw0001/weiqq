@@ -56,6 +56,11 @@ public final class EnhancePluginManager {
 				log.info("installed key=" + plugin.key());
 			} catch (Throwable failure) {
 				XposedBridge.rethrowFrameworkError(failure);
+				try {
+					context.failures().record(plugin.id(), "install", failure);
+				} catch (Throwable ignored) {
+					// Failure recording must never break plugin lifecycle handling.
+				}
 				log.warn("install_failed key=" + plugin.key() + " type=" + failure.getClass().getSimpleName());
 			}
 		}
