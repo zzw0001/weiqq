@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 24;
+	public static final int CURRENT_SCHEMA_VERSION = 25;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -85,11 +85,8 @@ public final class ModuleSettings {
 
 	// QQ notification core (conservative defaults).
 	public static final String KEY_QQ_ENABLED = "QQDecorator.enabled";
-	public static final String KEY_QQ_QUICK_REPLY = "QQDecorator.quick_reply";
 	public static final String KEY_QQ_IMAGE_PREVIEW = "QQDecorator.image_preview";
 	public static final String PREF_QQ_IMAGE_WAIT_MS = "QQDecorator.image_preview_wait_ms";
-	public static final String KEY_QQ_MARKDOWN = "QQDecorator.markdown";
-	public static final String KEY_QQ_SWIPE_READ = "QQDecorator.swipe_to_read";
 
 	// QQ extended enhancements (schemas 19/20). Master switches default off; sidebar item defaults
 	// true so enabling "精简侧边栏" immediately hides the listed entries until the user opts out.
@@ -182,10 +179,7 @@ public final class ModuleSettings {
 			KEY_WX_DISABLE_HOT_UPDATE,
 			KEY_WX_BLOCK_AUTO_BRIGHTNESS,
 			KEY_QQ_ENABLED,
-			KEY_QQ_QUICK_REPLY,
 			KEY_QQ_IMAGE_PREVIEW,
-			KEY_QQ_MARKDOWN,
-			KEY_QQ_SWIPE_READ,
 			KEY_QQ_ENHANCE_HIDE_QQ_SHOW,
 			KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION,
 			KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER,
@@ -214,14 +208,16 @@ public final class ModuleSettings {
 			"MIUIDecorator.enabled",
 			"MediaDecorator.enabled",
 			"WeChatDecorator.hide_expanded_app_name",
-			"WeChatDecorator.show_last_reply"
+			"WeChatDecorator.show_last_reply",
+			"QQDecorator.quick_reply",
+			"QQDecorator.markdown",
+			"QQDecorator.swipe_to_read"
 	};
 
 	private ModuleSettings() {}
 
 	public static boolean defaultValue(@Nullable String key) {
 		if (KEY_ENABLED.equals(key) || KEY_VOICE_TRANSCRIBE.equals(key) || KEY_QUICK_REPLY.equals(key)) return true;
-		if (KEY_QQ_QUICK_REPLY.equals(key)) return true;
 		if (KEY_WX_SLIM_ME_MOMENTS.equals(key) || KEY_WX_SLIM_ME_FINDER.equals(key)
 				|| KEY_WX_SLIM_ME_CARDS.equals(key) || KEY_WX_SLIM_ME_EMOJI.equals(key)) return true;
 		if (KEY_QQ_ENHANCE_SLIM_ALBUM.equals(key) || KEY_QQ_ENHANCE_SLIM_FAVORITE.equals(key)
@@ -398,10 +394,7 @@ public final class ModuleSettings {
 		values.putIfAbsent(KEY_CORE_PIPELINE, false);
 		// Schema 17 introduces QQ settings; never overwrite a stored choice.
 		values.putIfAbsent(KEY_QQ_ENABLED, false);
-		values.putIfAbsent(KEY_QQ_QUICK_REPLY, true);
 		values.putIfAbsent(KEY_QQ_IMAGE_PREVIEW, false);
-		values.putIfAbsent(KEY_QQ_MARKDOWN, false);
-		values.putIfAbsent(KEY_QQ_SWIPE_READ, false);
 		// Schema 19/20 introduce QQ enhancement switches; never overwrite a stored choice.
 		for (String key : QQ_ENHANCE_KEYS) values.putIfAbsent(key, defaultValue(key));
 		for (String key : QQ_SLIM_SIDEBAR_KEYS) values.putIfAbsent(key, defaultValue(key));

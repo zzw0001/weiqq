@@ -36,13 +36,12 @@ public final class QQVersionSupport implements VersionSupport {
 		if (QQVersionRegistry.matches(build.versionName, build.versionCode, feature)) return Capability.EXACT;
 		switch (feature) {
 			case NOTIFICATION_ENHANCEMENT:
-			case QUICK_REPLY:
 			case IMAGE_PREVIEW:
 			case DIRECT_REPLY:
 				return Capability.GENERIC_ONLY;
 			default:
-				// NORMAL_IMAGE_FETCH, MARKDOWN, EMOJI_PRESERVE, VOICE_TRANSCRIPTION,
-				// READ_EVENTS, RECALL, SWIPE_TO_READ are not implemented for QQ in phase 1.
+				// MARKDOWN, QUICK_REPLY, EMOJI_PRESERVE, VOICE_TRANSCRIPTION,
+				// READ_EVENTS, RECALL, SWIPE_TO_READ are not implemented for QQ.
 				return Capability.UNSUPPORTED;
 		}
 	}

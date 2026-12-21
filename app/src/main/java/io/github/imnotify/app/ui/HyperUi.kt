@@ -64,17 +64,59 @@ fun HyperPage(
 	title: String,
 	subtitle: String? = null,
 	state: LazyListState = rememberLazyListState(),
+	frozenHeader: Boolean = false,
+	actions: (@Composable () -> Unit)? = null,
 	content: LazyListScope.() -> Unit,
 ) {
+	val c = HyperTheme.colors
+	val listContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 136.dp)
+	if (frozenHeader) {
+		Column(
+			modifier = Modifier
+				.fillMaxSize()
+				.statusBarsPadding(),
+		) {
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.background(c.background),
+			) {
+				HyperHeader(
+					title = title,
+					subtitle = subtitle,
+					modifier = Modifier.padding(horizontal = 16.dp),
+					actions = actions,
+				)
+				Box(
+					Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 16.dp)
+						.height(1.dp)
+						.background(c.stroke),
+				)
+			}
+			LazyColumn(
+				state = state,
+				modifier = Modifier
+					.fillMaxWidth()
+					.weight(1f),
+				contentPadding = listContentPadding,
+				verticalArrangement = Arrangement.spacedBy(14.dp),
+			) {
+				content()
+			}
+		}
+		return
+	}
 	LazyColumn(
 		state = state,
 		modifier = Modifier
 			.fillMaxSize()
 			.statusBarsPadding(),
-		contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 136.dp),
+		contentPadding = listContentPadding,
 		verticalArrangement = Arrangement.spacedBy(14.dp),
 	) {
-		item { HyperHeader(title, subtitle) }
+		item { HyperHeader(title, subtitle, actions = actions) }
 		content()
 	}
 }
@@ -98,28 +140,40 @@ fun rememberFlashAlpha(active: Boolean, tick: Int): Float {
 }
 
 @Composable
-fun HyperHeader(title: String, subtitle: String? = null) {
+fun HyperHeader(
+	title: String,
+	subtitle: String? = null,
+	modifier: Modifier = Modifier,
+	actions: (@Composable () -> Unit)? = null,
+) {
 	val c = HyperTheme.colors
-	Column(
-		modifier = Modifier
+	Row(
+		modifier = modifier
 			.fillMaxWidth()
 			.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+		verticalAlignment = Alignment.Top,
 	) {
-		Text(
-			text = title,
-			color = c.textPrimary,
-			fontSize = 30.sp,
-			fontWeight = FontWeight.Bold,
-			lineHeight = 36.sp,
-		)
-		if (!subtitle.isNullOrBlank()) {
-			Spacer(Modifier.height(4.dp))
+		Column(Modifier.weight(1f)) {
 			Text(
-				text = subtitle,
-				color = c.textSecondary,
-				fontSize = 13.sp,
-				lineHeight = 18.sp,
+				text = title,
+				color = c.textPrimary,
+				fontSize = 30.sp,
+				fontWeight = FontWeight.Bold,
+				lineHeight = 36.sp,
 			)
+			if (!subtitle.isNullOrBlank()) {
+				Spacer(Modifier.height(4.dp))
+				Text(
+					text = subtitle,
+					color = c.textSecondary,
+					fontSize = 13.sp,
+					lineHeight = 18.sp,
+				)
+			}
+		}
+		if (actions != null) {
+			Spacer(Modifier.width(8.dp))
+			Box(Modifier.padding(top = 2.dp)) { actions() }
 		}
 	}
 }

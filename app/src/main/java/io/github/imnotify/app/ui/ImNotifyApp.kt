@@ -1,6 +1,12 @@
 package io.github.imnotify.app.ui
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -355,6 +361,104 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit,
 }
 
 @Composable
+private fun RestartAppButton(appName: String, packageName: String) {
+	val context = LocalContext.current
+	val c = HyperTheme.colors
+	var restarting by remember { mutableStateOf(false) }
+	Row(
+		modifier = Modifier
+			.clip(RoundedCornerShape(14.dp))
+			.background(c.accentSoft)
+			.clickable(enabled = !restarting) {
+				if (!restarting) {
+					restarting = true
+					restartApp(context, packageName, appName) { restarting = false }
+				}
+			}
+			.padding(horizontal = 12.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(
+			Icons.Default.Refresh,
+			contentDescription = null,
+			tint = c.accent,
+			modifier = Modifier.size(16.dp),
+		)
+		Spacer(Modifier.width(5.dp))
+		Text(
+			text = if (restarting) "重启中" else "重启",
+			color = c.accent,
+			fontSize = 13.sp,
+			fontWeight = FontWeight.SemiBold,
+		)
+	}
+}
+
+private fun restartApp(context: Context, packageName: String, appName: String, onDone: () -> Unit) {
+	val appContext = context.applicationContext
+	val launchIntent = appContext.packageManager.getLaunchIntentForPackage(packageName)
+	if (launchIntent == null) {
+		Toast.makeText(appContext, "未安装 $appName", Toast.LENGTH_SHORT).show()
+		onDone()
+		return
+	}
+	try {
+		val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+		activityManager?.killBackgroundProcesses(packageName)
+	} catch (_: Throwable) {
+	}
+	val mainHandler = Handler(Looper.getMainLooper())
+	// Injected module code in the host process listens for this guarded restart request.
+	try {
+		appContext.sendBroadcast(
+			Intent("io.github.imnotify.action.RESTART_HOST").setPackage(packageName),
+		)
+	} catch (_: Throwable) {
+	}
+	Thread {
+		// Prefer a real force-stop (root shell) so the host process reloads the module fresh.
+		for (candidate in RESTART_SU_PATHS) {
+			if (!java.io.File(candidate).canExecute()) continue
+			try {
+				val process = ProcessBuilder(candidate, "-c", "am force-stop $packageName")
+					.redirectErrorStream(true)
+					.start()
+				val deadline = System.nanoTime() + 1_500_000_000L
+				while (process.isAlive && System.nanoTime() < deadline) {
+					try {
+						Thread.sleep(50L)
+					} catch (interrupted: InterruptedException) {
+						Thread.currentThread().interrupt()
+						break
+					}
+				}
+				if (process.isAlive) process.destroy()
+				if (process.exitValue() == 0) break
+			} catch (_: Throwable) {
+			}
+		}
+		mainHandler.postDelayed({
+			try {
+				launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+				appContext.startActivity(launchIntent)
+				Toast.makeText(appContext, "正在重启 $appName", Toast.LENGTH_SHORT).show()
+			} catch (_: Throwable) {
+				Toast.makeText(appContext, "无法启动 $appName，请手动打开", Toast.LENGTH_SHORT).show()
+			} finally {
+				onDone()
+			}
+		}, 1000L)
+	}.start()
+}
+
+private val RESTART_SU_PATHS = listOf(
+	"/data/adb/ksu/bin/su",
+	"/system/bin/su",
+	"/system/xbin/su",
+	"/sbin/su",
+)
+
+@Composable
 private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -> Unit) {
 	val context = LocalContext.current
 	val support = remember { com.oasisfeng.nevo.decorators.wechat.WeChatVersionSupport() }
@@ -381,7 +485,13 @@ private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialo
 		}
 	}
 
-	HyperPage("微信", "通知增强与扩展功能", state = listState) {
+	HyperPage(
+		title = "微信",
+		subtitle = "通知增强与扩展功能",
+		state = listState,
+		frozenHeader = true,
+		actions = { RestartAppButton("微信", "com.tencent.mm") },
+	) {
 		item {
 			SupportCard(
 				appName = "微信",
@@ -527,7 +637,13 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 		}
 	}
 
-	HyperPage("QQ", "通知增强、直接回复、图片预览与界面精简", state = listState) {
+	HyperPage(
+		title = "QQ",
+		subtitle = "通知增强、直接回复、图片预览与界面精简",
+		state = listState,
+		frozenHeader = true,
+		actions = { RestartAppButton("QQ", "com.tencent.mobileqq") },
+	) {
 		item {
 			SupportCard(
 				appName = "QQ",
@@ -564,16 +680,6 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_ENABLED,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_ENABLED, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "快速回复候选",
-						subtitle = "在通知直接回复中追加常用短语",
-						checked = settings.bool(ModuleSettings.KEY_QQ_QUICK_REPLY),
-						icon = Icons.AutoMirrored.Filled.Send,
-						modifier = rowModifiers[ModuleSettings.KEY_QQ_QUICK_REPLY] ?: Modifier,
-						highlighted = highlightKey == ModuleSettings.KEY_QQ_QUICK_REPLY,
-						highlightTick = highlightTick,
-					) { settings.setBool(ModuleSettings.KEY_QQ_QUICK_REPLY, it) }
 				}
 			}
 		}
@@ -622,65 +728,6 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 				lineHeight = 17.sp,
 				modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
 			)
-		}
-		item {
-			HyperSection("其他") {
-				HyperCard {
-					HyperToggleRow(
-						title = "Markdown 渲染（预留）",
-						subtitle = "待 QQ 文本样式适配后启用",
-						checked = settings.bool(ModuleSettings.KEY_QQ_MARKDOWN),
-						icon = Icons.Default.Face,
-						modifier = rowModifiers[ModuleSettings.KEY_QQ_MARKDOWN] ?: Modifier,
-						highlighted = highlightKey == ModuleSettings.KEY_QQ_MARKDOWN,
-						highlightTick = highlightTick,
-					) { settings.setBool(ModuleSettings.KEY_QQ_MARKDOWN, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "划除已读（预留）",
-						subtitle = "需要 QQ 原生已读接口确认后启用",
-						checked = settings.bool(ModuleSettings.KEY_QQ_SWIPE_READ),
-						icon = Icons.Default.CheckCircle,
-						modifier = rowModifiers[ModuleSettings.KEY_QQ_SWIPE_READ] ?: Modifier,
-						highlighted = highlightKey == ModuleSettings.KEY_QQ_SWIPE_READ,
-						highlightTick = highlightTick,
-					) { settings.setBool(ModuleSettings.KEY_QQ_SWIPE_READ, it) }
-				}
-			}
-		}
-		item {
-			HyperSection("后续批次") {
-				HyperCard(contentPadding = PaddingValues(16.dp)) {
-					val notes = listOf(
-						"已完成：通知重建、文字直接回复、通知图片预览/非原图压缩图",
-						"第二批已完成：屏蔽 QQ 秀、屏蔽游戏动画、禁用聊天右侧抽屉、精简侧边栏",
-						"第三批已完成：屏蔽热更新、跳过扫码等待、解除扫码限制",
-						"第四批已完成：自动勾选原图、下载重定向",
-						"第五批已完成：聊天语音自动转文本（仅聊天内，不写回消息/数据库）",
-						"第六批已完成：消息多选撤回、防撤回、闪照破解（均为高风险，默认关闭）",
-						"第七批已完成：Hook 异常记录入口、屏蔽 QQ 崩溃日志上报",
-						"高风险功能默认关闭并提供明确风险提示",
-					)
-					notes.forEach { note ->
-						Row(Modifier.padding(vertical = 5.dp)) {
-							Box(
-								Modifier
-									.padding(top = 7.dp)
-									.size(6.dp)
-									.clip(CircleShape)
-									.background(c.accent),
-							)
-							Spacer(Modifier.width(10.dp))
-							Text(
-								text = note,
-								color = c.textSecondary,
-								fontSize = 12.5.sp,
-								lineHeight = 18.sp,
-							)
-						}
-					}
-				}
-			}
 		}
 	}
 }
@@ -796,7 +843,6 @@ private val WECHAT_VISIBLE_FEATURES = setOf(
 private val QQ_VISIBLE_FEATURES = setOf(
 	Feature.NOTIFICATION_ENHANCEMENT,
 	Feature.DIRECT_REPLY,
-	Feature.QUICK_REPLY,
 	Feature.IMAGE_PREVIEW,
 	Feature.NORMAL_IMAGE_FETCH,
 )
@@ -1275,7 +1321,6 @@ private fun keywordsFor(key: String): String = when (key) {
 	ModuleSettings.KEY_WX_BLOCK_AUTO_BRIGHTNESS -> "亮度 自动 调亮 屏幕 阻止 liangdu pingmu"
 	SEARCH_KEY_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
 	ModuleSettings.KEY_QQ_ENABLED -> "qq 增强 总开关 启用 qq enable"
-	ModuleSettings.KEY_QQ_QUICK_REPLY -> "快速回复 候选 常用短语 通知 回复 quick reply"
 	ModuleSettings.KEY_QQ_IMAGE_PREVIEW -> "qq 图片 预览 通知 压缩图 缩略图 tupian yulan image preview"
 	ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW -> "qq秀 屏蔽 隐藏 标题栏 qq show"
 	ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION -> "游戏 动画 屏蔽 彩蛋 文本 youxi donghua"
@@ -1291,26 +1336,24 @@ private fun keywordsFor(key: String): String = when (key) {
 	ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE -> "防撤回 撤回 消息 阻止 fangchehui chehui revoke recall"
 	ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC -> "闪照 破解 图片 shanzhao tupian"
 	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT -> "崩溃 日志 上报 屏蔽 拦截 bengkui crash"
-	ModuleSettings.KEY_QQ_MARKDOWN -> "markdown 渲染 预留"
-	ModuleSettings.KEY_QQ_SWIPE_READ -> "划除 已读 预留 yidu"
 	SEARCH_KEY_QQ_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
 	else -> ""
 }
 
 private val WECHAT_SEARCH_ENTRIES: List<SearchEntry> = listOf(
-	SearchEntry(ModuleSettings.KEY_ENABLED, "启用微信增强", "关闭后跳过全部微信 Hook 安装", "通知增强", 2, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_ENABLED)),
-	SearchEntry(ModuleSettings.KEY_VOICE_TRANSCRIBE, "语音转文字", "自动转写语音消息并写入通知（版本画像门禁）", "通知增强", 2, Icons.Default.Phone, keywordsFor(ModuleSettings.KEY_VOICE_TRANSCRIBE)),
-	SearchEntry(ModuleSettings.KEY_PRESERVE_EMOJI, "保留 Unicode Emoji", "阻止微信将 Emoji 转为 [表情] 文本", "通知增强", 2, Icons.Default.Face, keywordsFor(ModuleSettings.KEY_PRESERVE_EMOJI)),
-	SearchEntry(ModuleSettings.KEY_IMAGE_PREVIEW, "通知内显示图片", "收到图片消息时在通知中展示预览，并自动拉取普通压缩图", "图片预览", 3, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_IMAGE_PREVIEW)),
-	SearchEntry(SEARCH_KEY_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 3, Icons.Default.Settings, keywordsFor(SEARCH_KEY_IMAGE_WAIT)),
+	SearchEntry(ModuleSettings.KEY_ENABLED, "启用微信增强", "关闭后跳过全部微信 Hook 安装", "通知增强", 1, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_ENABLED)),
+	SearchEntry(ModuleSettings.KEY_VOICE_TRANSCRIBE, "语音转文字", "自动转写语音消息并写入通知（版本画像门禁）", "通知增强", 1, Icons.Default.Phone, keywordsFor(ModuleSettings.KEY_VOICE_TRANSCRIBE)),
+	SearchEntry(ModuleSettings.KEY_PRESERVE_EMOJI, "保留 Unicode Emoji", "阻止微信将 Emoji 转为 [表情] 文本", "通知增强", 1, Icons.Default.Face, keywordsFor(ModuleSettings.KEY_PRESERVE_EMOJI)),
+	SearchEntry(ModuleSettings.KEY_IMAGE_PREVIEW, "通知内显示图片", "收到图片消息时在通知中展示预览，并自动拉取普通压缩图", "图片预览", 2, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_IMAGE_PREVIEW)),
+	SearchEntry(SEARCH_KEY_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 2, Icons.Default.Settings, keywordsFor(SEARCH_KEY_IMAGE_WAIT)),
 ) + WECHAT_CHAT_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "聊天增强", 4, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "聊天增强", 3, it.icon, keywordsFor(it.key))
 } + WECHAT_MOMENTS_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "朋友圈与公众号", 5, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "朋友圈与公众号", 4, it.icon, keywordsFor(it.key))
 } + WECHAT_AD_UI_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "广告与界面", 6, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "广告与界面", 5, it.icon, keywordsFor(it.key))
 } + WECHAT_SYSTEM_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "系统与安全", 7, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "系统与安全", 6, it.icon, keywordsFor(it.key))
 }
 
 private val WECHAT_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
@@ -1322,7 +1365,6 @@ private val WECHAT_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
 
 private val QQ_SEARCH_ENTRIES: List<SearchEntry> = listOf(
 	SearchEntry(ModuleSettings.KEY_QQ_ENABLED, "启用 QQ 增强", "关闭后跳过全部 QQ Hook 安装", "通知增强", 1, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_QQ_ENABLED)),
-	SearchEntry(ModuleSettings.KEY_QQ_QUICK_REPLY, "快速回复候选", "在通知直接回复中追加常用短语", "通知增强", 1, Icons.AutoMirrored.Filled.Send, keywordsFor(ModuleSettings.KEY_QQ_QUICK_REPLY)),
 	SearchEntry(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, "通知内显示图片", "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载", "图片预览", 2, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_QQ_IMAGE_PREVIEW)),
 	SearchEntry(SEARCH_KEY_QQ_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 2, Icons.Default.Settings, keywordsFor(SEARCH_KEY_QQ_IMAGE_WAIT)),
 ) + QQ_ENHANCE_TOGGLES.map {
@@ -1333,10 +1375,7 @@ private val QQ_SEARCH_ENTRIES: List<SearchEntry> = listOf(
 	SearchEntry(it.key, it.title, it.subtitle, "高风险 · 消息操作", 5, it.icon, keywordsFor(it.key))
 } + QQ_DIAG_TOGGLES.map {
 	SearchEntry(it.key, it.title, it.subtitle, "崩溃与诊断", 6, it.icon, keywordsFor(it.key))
-} + listOf(
-	SearchEntry(ModuleSettings.KEY_QQ_MARKDOWN, "Markdown 渲染（预留）", "待 QQ 文本样式适配后启用", "其他", 9, Icons.Default.Face, keywordsFor(ModuleSettings.KEY_QQ_MARKDOWN)),
-	SearchEntry(ModuleSettings.KEY_QQ_SWIPE_READ, "划除已读（预留）", "需要 QQ 原生已读接口确认后启用", "其他", 9, Icons.Default.CheckCircle, keywordsFor(ModuleSettings.KEY_QQ_SWIPE_READ)),
-)
+}
 
 private val QQ_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
 	ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE,

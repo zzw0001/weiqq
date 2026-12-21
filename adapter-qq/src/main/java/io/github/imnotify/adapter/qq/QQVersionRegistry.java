@@ -32,7 +32,6 @@ public final class QQVersionRegistry {
 		final EnumSet<Feature> notificationFeatures = EnumSet.of(
 				Feature.NOTIFICATION_ENHANCEMENT,
 				Feature.DIRECT_REPLY,
-				Feature.QUICK_REPLY,
 				Feature.IMAGE_PREVIEW,
 				Feature.NORMAL_IMAGE_FETCH);
 		RANGES.put("9.2.70/13350", Collections.singletonList(new VersionRange(

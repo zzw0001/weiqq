@@ -19,7 +19,6 @@ public class ModuleSettingsTest {
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_MARKDOWN));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENABLED));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_IMAGE_PREVIEW));
-		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_QUICK_REPLY));
 		for (String key : ModuleSettings.WECHAT_ENHANCE_KEYS)
 			assertFalse("enhancement must default off: " + key, ModuleSettings.defaultValue(key));
 		for (String key : ModuleSettings.QQ_ENHANCE_KEYS)
@@ -88,6 +87,19 @@ public class ModuleSettingsTest {
 				ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT));
 	}
 
+	@Test public void schema25RemovesDeletedQqQuickReplyMarkdownAndSwipeReadKeys() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put("QQDecorator.quick_reply", true);
+		old.put("QQDecorator.markdown", true);
+		old.put("QQDecorator.swipe_to_read", true);
+		old.put(ModuleSettings.KEY_QQ_ENABLED, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 24);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENABLED));
+		assertFalse(migrated.containsKey("QQDecorator.quick_reply"));
+		assertFalse(migrated.containsKey("QQDecorator.markdown"));
+		assertFalse(migrated.containsKey("QQDecorator.swipe_to_read"));
+	}
+
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
 		Map<String, Boolean> local = new LinkedHashMap<>();
 		local.put(ModuleSettings.KEY_ENABLED, false);
@@ -110,7 +122,7 @@ public class ModuleSettingsTest {
 		old.put(ModuleSettings.KEY_QQ_ENABLED, true); // hypothetical stored choice must survive
 		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 16);
 		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENABLED));
-		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_QUICK_REPLY));
+		assertFalse(migrated.containsKey("QQDecorator.quick_reply"));
 		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_IMAGE_PREVIEW));
 		Map<String, Boolean> fresh = ModuleSettings.migratedLocalValues(new LinkedHashMap<>(), 1);
 		assertEquals(Boolean.FALSE, fresh.get(ModuleSettings.KEY_IMAGE_PREVIEW));

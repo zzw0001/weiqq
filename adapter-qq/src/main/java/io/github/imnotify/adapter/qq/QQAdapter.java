@@ -25,6 +25,7 @@ import io.github.imnotify.core.adapter.Capability;
 import io.github.imnotify.core.adapter.Feature;
 import io.github.imnotify.core.adapter.ImAdapter;
 import io.github.imnotify.core.adapter.VersionSupport;
+import io.github.imnotify.core.bridge.HostRestart;
 import io.github.imnotify.core.config.ModuleSettings;
 import io.github.imnotify.core.media.ImageLoadCoordinator;
 import io.github.imnotify.core.media.ImagePreviewProvider;
@@ -86,6 +87,7 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
+						HostRestart.install(appContext);
 						try {
 							QQEnhanceHooks.install(context);
 						} catch (Throwable failure) {
@@ -131,6 +133,7 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
+						HostRestart.install(appContext);
 						try {
 							QQEnhanceHooks.install(context);
 						} catch (Throwable failure) {

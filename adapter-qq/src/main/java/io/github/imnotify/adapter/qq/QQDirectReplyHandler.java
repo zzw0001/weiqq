@@ -16,7 +16,6 @@ import com.oasisfeng.nevo.sdk.NevoDecoratorService;
 import java.lang.reflect.Method;
 
 import io.github.imnotify.core.adapter.AdapterContext;
-import io.github.imnotify.core.config.ModuleSettings;
 import io.github.imnotify.core.model.ConversationSnapshot;
 import io.github.imnotify.core.model.NormalizedMessage;
 import io.github.imnotify.core.model.ReplyCallback;
@@ -69,12 +68,9 @@ final class QQDirectReplyHandler implements DirectReplyHandler {
 
 	private Registration internalRegistration(QQNotificationTargetStore.Target target) {
 		return new Registration() {
-			final boolean quickReplies = ModuleSettings.readBoolean(adapterContext.preferences, ModuleSettings.KEY_QQ_QUICK_REPLY);
 			@Override public String resultKey() { return REPLY_RESULT_KEY; }
 			@Override public CharSequence label() { return "回复"; }
-			@Override public CharSequence[] choices() {
-				return quickReplies ? new CharSequence[]{"好的", "收到"} : null;
-			}
+			@Override public CharSequence[] choices() { return null; }
 			@Override public void dispatch(@NonNull CharSequence text, @NonNull ReplyCallback.Completion completion) {
 				final boolean sent = sendTextViaQq(target.peerUid, target.chatType, text.toString());
 				completion.onResult(sent, sent ? "qq_imsg_send_helper" : "qq_send_failed");
@@ -93,12 +89,9 @@ final class QQDirectReplyHandler implements DirectReplyHandler {
 				final String resultKey = input.getResultKey() == null ? REPLY_RESULT_KEY : input.getResultKey();
 				final Bundle sourceExtras = input.getExtras() == null ? new Bundle() : new Bundle(input.getExtras());
 				return new Registration() {
-					final boolean quickReplies = ModuleSettings.readBoolean(adapterContext.preferences, ModuleSettings.KEY_QQ_QUICK_REPLY);
 					@Override public String resultKey() { return resultKey; }
 					@Override public CharSequence label() { return "回复"; }
-					@Override public CharSequence[] choices() {
-						return quickReplies ? new CharSequence[]{"好的", "收到"} : null;
-					}
+					@Override public CharSequence[] choices() { return null; }
 					@Override public void dispatch(@NonNull CharSequence text, @NonNull ReplyCallback.Completion completion) {
 						try {
 							Context context = adapterContext.appContext();

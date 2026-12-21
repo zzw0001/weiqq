@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import io.github.imnotify.core.adapter.AdapterContext;
+import io.github.imnotify.core.bridge.HostRestart;
 import io.github.imnotify.core.config.ModuleSettings;
 import io.github.imnotify.core.notify.EnhancementRequest;
 import io.github.imnotify.core.notify.EnhancementResult;
@@ -151,6 +152,7 @@ public final class WeChatHookInstaller {
 						Context context = app.getApplicationContext();
 						if (context == null || !ref.compareAndSet(null, context)) return;
 						if (BuildConfig.DEBUG) Log.d(TAG, "Application.onCreate context=" + context);
+						HostRestart.install(context);
 						ClassLoader wechatLoader = context.getClassLoader() != null ? context.getClassLoader() : classLoader;
 						if (sAdapterContext != null) sAdapterContext.attachAppContext(context);
 						if (flags.notification()) {
