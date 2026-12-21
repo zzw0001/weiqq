@@ -14,8 +14,9 @@ import io.github.imnotify.core.adapter.VersionRange;
 import io.github.imnotify.core.adapter.VersionSupport;
 
 /**
- * QQ version declaration. The registry is empty in phase 1, so every build is handled with
- * standard Notification API behavior only (GENERIC_ONLY / UNSUPPORTED) and never crashes.
+ * QQ version declaration. Exact registry entries unlock host-internal notification/media/voice
+ * behavior after the adapter's runtime profile validation; unknown builds stay on the standard
+ * Notification API path (GENERIC_ONLY / UNSUPPORTED) and never crash.
  */
 public final class QQVersionSupport implements VersionSupport {
 	public static final String ADAPTER_ID = "qq";
@@ -31,7 +32,7 @@ public final class QQVersionSupport implements VersionSupport {
 	@Override @NonNull
 	public Capability capability(@NonNull Feature feature, @Nullable BuildId build) {
 		if (build == null) return Capability.UNSUPPORTED;
-		// Only registry entries may unlock host-internal behavior; the registry is currently empty.
+		// Only registry entries may unlock host-internal behavior.
 		if (QQVersionRegistry.matches(build.versionName, build.versionCode, feature)) return Capability.EXACT;
 		switch (feature) {
 			case NOTIFICATION_ENHANCEMENT:

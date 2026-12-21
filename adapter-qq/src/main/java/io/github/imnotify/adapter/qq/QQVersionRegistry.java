@@ -15,23 +15,24 @@ import io.github.imnotify.core.adapter.VersionRange;
 
 /**
  * QQ exact-version registry. Only APK-verified versionName + versionCode entries are registered.
- * QQ 9.2.70 (13350): verified notification structure + internal text reply through
- * IMsgSendHelper.sendText(peerUid, chatType, content) via the notification target captured from
- * MsgNotifyItem / RecentContactInfo.
- *
- * TODO(QQ): image preview / normal compressed image (thumbnail + cache/download entry) still need
- * a verified profile before being added here; read/recall/voice hooks are out of scope for now.
+ * QQ 9.2.70 (13350): notification enhancement, internal text reply through
+ * IMsgSendHelper.sendText(peerUid, chatType, content), and notification image preview /
+ * non-original compressed-thumb fetch through the kernel msg service. The media profile validates
+ * every runtime signature before any host-internal call; any mismatch degrades to the original
+ * notification.
  */
 public final class QQVersionRegistry {
 	private static final Map<String, List<VersionRange>> RANGES = new LinkedHashMap<>();
 
 	static {
-		final EnumSet<Feature> replyFeatures = EnumSet.of(
+		final EnumSet<Feature> notificationFeatures = EnumSet.of(
 				Feature.NOTIFICATION_ENHANCEMENT,
 				Feature.DIRECT_REPLY,
-				Feature.QUICK_REPLY);
+				Feature.QUICK_REPLY,
+				Feature.IMAGE_PREVIEW,
+				Feature.NORMAL_IMAGE_FETCH);
 		RANGES.put("9.2.70/13350", Collections.singletonList(new VersionRange(
-				"QQ 9.2.70 notification reply", "9.2.70", 13350L, 13350L, replyFeatures)));
+				"QQ 9.2.70 notification core", "9.2.70", 13350L, 13350L, notificationFeatures)));
 	}
 
 	private QQVersionRegistry() {}

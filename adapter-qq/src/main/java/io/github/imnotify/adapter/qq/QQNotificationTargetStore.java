@@ -31,12 +31,21 @@ final class QQNotificationTargetStore {
 		final int chatType;
 		final long peerUin;
 		@Nullable final String title;
+		final long msgUniqueId;
+		final long msgSeq;
+		final long msgTime;
+		@NonNull final String guildId;
 
-		Target(String peerUid, int chatType, long peerUin, @Nullable String title) {
+		Target(String peerUid, int chatType, long peerUin, @Nullable String title,
+				long msgUniqueId, long msgSeq, long msgTime, @Nullable String guildId) {
 			this.peerUid = peerUid == null ? "" : peerUid;
 			this.chatType = chatType;
 			this.peerUin = peerUin;
 			this.title = title;
+			this.msgUniqueId = msgUniqueId;
+			this.msgSeq = msgSeq;
+			this.msgTime = msgTime;
+			this.guildId = guildId == null ? "" : guildId;
 		}
 
 		String conversationKey() {
@@ -77,10 +86,14 @@ final class QQNotificationTargetStore {
 			final String peerUid = stringField(msgInfo, "peerUid");
 			final int chatType = intField(msgInfo, "chatType");
 			final long peerUin = longField(msgInfo, "peerUin");
+			final long msgUniqueId = longField(msgInfo, "msgUniqueId");
+			final long msgSeq = longField(msgInfo, "msgSeq");
+			final long msgTime = longField(msgInfo, "msgTime");
+			final String guildId = stringField(msgInfo, "guildId");
 			String title = null;
 			final Object alertInfo = field(item, "alertInfo");
 			if (alertInfo != null) title = stringField(alertInfo, "alertTitle");
-			record(new Target(peerUid, chatType, peerUin, title));
+			record(new Target(peerUid, chatType, peerUin, title, msgUniqueId, msgSeq, msgTime, guildId));
 		} catch (Throwable failure) {
 			Log.w(TAG, "recordMsgNotifyItem failed type=" + failure.getClass().getSimpleName());
 		}
@@ -94,7 +107,12 @@ final class QQNotificationTargetStore {
 			final long peerUin = longField(recent, "peerUin");
 			String title = stringField(recent, "peerName");
 			if (title == null || title.isEmpty()) title = stringField(recent, "remark");
-			record(new Target(peerUid, chatType, peerUin, title));
+			long msgUniqueId = longField(recent, "msgUniqueId");
+			if (msgUniqueId <= 0) msgUniqueId = longField(recent, "msgId");
+			final long msgSeq = longField(recent, "msgSeq");
+			final long msgTime = longField(recent, "msgTime");
+			final String guildId = stringField(recent, "guildId");
+			record(new Target(peerUid, chatType, peerUin, title, msgUniqueId, msgSeq, msgTime, guildId));
 		} catch (Throwable failure) {
 			Log.w(TAG, "recordRecentContact failed type=" + failure.getClass().getSimpleName());
 		}
@@ -104,19 +122,28 @@ final class QQNotificationTargetStore {
 		if (!target.isValid()) return;
 		synchronized (LOCK) {
 			final long now = System.currentTimeMillis();
-			// Refresh an existing identical target instead of piling duplicates.
+			// Keep only the newest candidate per conversation so a merged notification binds to
+			// the message that triggered it, not to an older row in the same chat.
 			for (Iterator<Candidate> it = RECENT.iterator(); it.hasNext(); ) {
 				final Candidate c = it.next();
-				if (c.target.chatType == target.chatType && c.target.peerUid.equals(target.peerUid)
-						&& c.target.peerUin == target.peerUin) {
+				if (c.target.chatType == target.chatType && c.target.peerUid.equals(target.peerUid)) {
 					it.remove();
 				}
 			}
 			RECENT.addFirst(new Candidate(target, now));
 			while (RECENT.size() > MAX_CANDIDATES) RECENT.removeLast();
 			BY_CONVERSATION.put(target.conversationKey(), target);
+			// A newer message for the same conversation must refresh any notification id/tag
+			// already bound to the previous message (QQ reuses the same id for merged updates).
+			for (Map.Entry<String, Target> entry : BY_NOTIFY.entrySet()) {
+				if (entry.getValue() != null
+						&& entry.getValue().conversationKey().equals(target.conversationKey())) {
+					entry.setValue(target);
+				}
+			}
 			Log.d(TAG, "candidate chatType=" + target.chatType
-					+ " hasTitle=" + (target.title != null && !target.title.isEmpty()));
+					+ " hasTitle=" + (target.title != null && !target.title.isEmpty())
+					+ " hasMessage=" + (target.msgUniqueId > 0));
 		}
 	}
 
@@ -166,17 +193,32 @@ final class QQNotificationTargetStore {
 		synchronized (LOCK) {
 			final long now = System.currentTimeMillis();
 			prune(now);
-			Target target = BY_NOTIFY.get(notifyKey(tag, notifyId));
-			if (target != null) return target;
+			// Newest candidates win: a merged QQ notification title may include an unread-count
+			// suffix, and the same notification id is reused for the next message in the chat.
 			if (title != null && !title.isEmpty()) {
+				final String normalized = normalizeTitle(title);
 				for (Candidate c : RECENT) {
-					if (c.target.title != null && title.equals(c.target.title)) {
+					if (c.target.title == null) continue;
+					if (title.equals(c.target.title) || normalized.equals(normalizeTitle(c.target.title))) {
+						BY_NOTIFY.put(notifyKey(tag, notifyId), c.target);
 						return c.target;
 					}
 				}
 			}
+			Target target = BY_NOTIFY.get(notifyKey(tag, notifyId));
+			if (target != null) return target;
+			// Last resort: the notification was built immediately after this candidate. Prefer the
+			// freshest row only inside a short window so unrelated chats are never guessed.
+			for (Candidate c : RECENT) {
+				if (now - c.at <= 8_000L) return c.target;
+			}
 			return null;
 		}
+	}
+
+	private static String normalizeTitle(@NonNull String title) {
+		// QQ appends suffixes such as "(2条)" / "（2条消息）" when unread messages merge.
+		return title.trim().replaceFirst("\\s*[（(]\\d+[^()（）]*[)）]\\s*$", "");
 	}
 
 	@Nullable

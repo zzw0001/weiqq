@@ -83,10 +83,11 @@ public final class ModuleSettings {
 			KEY_WX_BLOCK_AUTO_BRIGHTNESS
 	};
 
-	// QQ (phase 1 skeleton; conservative defaults).
+	// QQ notification core (conservative defaults).
 	public static final String KEY_QQ_ENABLED = "QQDecorator.enabled";
 	public static final String KEY_QQ_QUICK_REPLY = "QQDecorator.quick_reply";
 	public static final String KEY_QQ_IMAGE_PREVIEW = "QQDecorator.image_preview";
+	public static final String PREF_QQ_IMAGE_WAIT_MS = "QQDecorator.image_preview_wait_ms";
 	public static final String KEY_QQ_MARKDOWN = "QQDecorator.markdown";
 	public static final String KEY_QQ_SWIPE_READ = "QQDecorator.swipe_to_read";
 
@@ -192,6 +193,21 @@ public final class ModuleSettings {
 		return true;
 	}
 
+	public static int readQqImageWaitMillis(@Nullable SharedPreferences preferences) {
+		String stored = null;
+		if (preferences != null) {
+			try { stored = preferences.getString(PREF_QQ_IMAGE_WAIT_MS, null); }
+			catch (ClassCastException invalidType) { stored = null; }
+		}
+		return ImagePolicy.waitMillis(stored);
+	}
+
+	public static boolean writeQqImageWaitMillis(@NonNull SharedPreferences.Editor editor, @Nullable String value) {
+		if (!ImagePolicy.isValidWaitMillis(value)) return false;
+		editor.putString(PREF_QQ_IMAGE_WAIT_MS, Integer.toString(ImagePolicy.waitMillis(value)));
+		return true;
+	}
+
 	/** True when at least one of the extended WeChat enhancement switches is enabled. */
 	public static boolean anyEnhanceEnabled(@Nullable SharedPreferences preferences) {
 		for (String key : WECHAT_ENHANCE_KEYS)
@@ -243,6 +259,8 @@ public final class ModuleSettings {
 		for (String key : OBSOLETE_KEYS) editor.remove(key);
 		if (!local.contains(PREF_IMAGE_WAIT_MS))
 			editor.putString(PREF_IMAGE_WAIT_MS, Integer.toString(ImagePolicy.DEFAULT_WAIT_MS));
+		if (!local.contains(PREF_QQ_IMAGE_WAIT_MS))
+			editor.putString(PREF_QQ_IMAGE_WAIT_MS, Integer.toString(ImagePolicy.DEFAULT_WAIT_MS));
 		editor.putInt(SCHEMA_VERSION_KEY, CURRENT_SCHEMA_VERSION);
 		editor.apply();
 	}
@@ -250,7 +268,7 @@ public final class ModuleSettings {
 	private static boolean hasStoredPreferences(SharedPreferences preferences) {
 		for (String key : BOOLEAN_KEYS) if (preferences.contains(key)) return true;
 		for (String key : OBSOLETE_KEYS) if (preferences.contains(key)) return true;
-		return preferences.contains(PREF_IMAGE_WAIT_MS);
+		return preferences.contains(PREF_IMAGE_WAIT_MS) || preferences.contains(PREF_QQ_IMAGE_WAIT_MS);
 	}
 
 	public static Map<String, Boolean> readKnownBooleans(@Nullable SharedPreferences preferences) {
@@ -305,6 +323,9 @@ public final class ModuleSettings {
 		String localWait = readStoredString(local, PREF_IMAGE_WAIT_MS);
 		String remoteWait = readStoredString(remote, PREF_IMAGE_WAIT_MS);
 		String wait = Integer.toString(ImagePolicy.waitMillis(localWait != null ? localWait : remoteWait));
+		String localQqWait = readStoredString(local, PREF_QQ_IMAGE_WAIT_MS);
+		String remoteQqWait = readStoredString(remote, PREF_QQ_IMAGE_WAIT_MS);
+		String qqWait = Integer.toString(ImagePolicy.waitMillis(localQqWait != null ? localQqWait : remoteQqWait));
 		SharedPreferences.Editor localEditor = local.edit();
 		SharedPreferences.Editor remoteEditor = remote.edit();
 		for (Map.Entry<String, Boolean> entry : merged.entrySet()) {
@@ -313,6 +334,8 @@ public final class ModuleSettings {
 		}
 		localEditor.putString(PREF_IMAGE_WAIT_MS, wait);
 		remoteEditor.putString(PREF_IMAGE_WAIT_MS, wait);
+		localEditor.putString(PREF_QQ_IMAGE_WAIT_MS, qqWait);
+		remoteEditor.putString(PREF_QQ_IMAGE_WAIT_MS, qqWait);
 		for (String key : WECHAT_STRING_KEYS) {
 			String localValue = readStoredString(local, key);
 			String remoteValue = readStoredString(remote, key);

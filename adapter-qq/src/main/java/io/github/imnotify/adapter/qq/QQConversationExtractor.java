@@ -3,7 +3,13 @@ package io.github.imnotify.adapter.qq;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import io.github.imnotify.core.model.ConversationSnapshot;
+import io.github.imnotify.core.model.ImageQuality;
+import io.github.imnotify.core.model.ImageRef;
+import io.github.imnotify.core.model.NormalizedMessage;
 import io.github.imnotify.core.model.ReplyCallback;
 import io.github.imnotify.core.notify.ConversationExtractor;
 import io.github.imnotify.core.notify.EnhancementRequest;
@@ -12,9 +18,12 @@ import io.github.imnotify.core.notify.StandardConversationExtractor;
 /**
  * QQ 9.2.70 conversation extraction: reuses the standard title/text extraction and enriches the
  * conversation identity with the NT peerUid/chatType captured from the notification pipeline so
- * the QQ DirectReplyHandler can dispatch through IMsgSendHelper.
+ * the QQ DirectReplyHandler can dispatch through IMsgSendHelper. The newest message also carries
+ * QQ's msgUniqueId so the image notification provider can resolve the exact message without
+ * reading host databases.
  */
 final class QQConversationExtractor implements ConversationExtractor {
+	static final String MESSAGE_ID_PREFIX = "qqmsg|";
 	private static final ReplyCallback NO_OP = (conversationId, text, completion) -> completion.onResult(false, "unused");
 	private final StandardConversationExtractor delegate;
 
@@ -33,8 +42,57 @@ final class QQConversationExtractor implements ConversationExtractor {
 			return base;
 		}
 		android.util.Log.d("ImNotify.QQ.Target", "extract_hit id=" + request.id + " tag=" + request.tag
-				+ " chatType=" + target.chatType);
-		return new ConversationSnapshot(base.appId(), target.conversationKey(), base.title(), base.isGroup(),
-				base.self(), base.messages(), NO_OP, "回复", true);
+				+ " chatType=" + target.chatType + " hasMessage=" + (target.msgUniqueId > 0));
+		final String conversationId = target.conversationKey();
+		final List<NormalizedMessage> source = base.messages();
+		final List<NormalizedMessage> messages = new ArrayList<>(source.size());
+		for (int i = 0; i < source.size(); i++) {
+			final NormalizedMessage message = source.get(i);
+			final boolean latest = i == source.size() - 1;
+			final String messageId = latest && target.msgUniqueId > 0
+					? qqMessageId(target.msgUniqueId) : message.messageId();
+			final String text = message.text();
+			final boolean image = message.kind() == NormalizedMessage.Kind.IMAGE
+					|| StandardConversationExtractor.isImagePlaceholder(text)
+					|| (message.image() != null && message.image().isPresent());
+			if (image) {
+				final ImageRef existing = message.image();
+				final String remoteId = target.msgUniqueId > 0 ? Long.toString(target.msgUniqueId)
+						: "latest";
+				final ImageRef ref = new ImageRef(messageId,
+						existing == null ? null : existing.thumbnailPath(),
+						existing == null ? null : existing.localPath(),
+						existing == null ? null : existing.mimeType(),
+						existing == null ? 0 : existing.width(),
+						existing == null ? 0 : existing.height(),
+						existing == null ? 0 : existing.sizeBytes(),
+						remoteId, conversationId, ImageQuality.UNKNOWN);
+				messages.add(new NormalizedMessage(conversationId, messageId, message.sender(), text,
+						message.timestamp(), NormalizedMessage.Kind.IMAGE, ref,
+						message.firstAppearance(), true));
+			} else {
+				messages.add(new NormalizedMessage(conversationId, messageId, message.sender(), text,
+						message.timestamp(), message.kind(), message.image(),
+						message.firstAppearance(), message.placeholderForImage()));
+			}
+		}
+		return new ConversationSnapshot(base.appId(), conversationId, base.title(), base.isGroup(),
+				base.self(), messages, NO_OP, "回复", true);
 	}
+
+	static String qqMessageId(long msgUniqueId) {
+		return MESSAGE_ID_PREFIX + msgUniqueId;
+	}
+
+	@Nullable
+	static Long parseQqMessageId(@Nullable String messageId) {
+		if (messageId == null || !messageId.startsWith(MESSAGE_ID_PREFIX)) return null;
+		try {
+			long value = Long.parseLong(messageId.substring(MESSAGE_ID_PREFIX.length()));
+			return value > 0 ? value : null;
+		} catch (NumberFormatException invalid) {
+			return null;
+		}
+	}
+
 }

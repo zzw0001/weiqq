@@ -8,7 +8,7 @@ import org.junit.Test;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Locks the opt-in default of the experimental core pipeline and schema 18 migration. */
+/** Locks the opt-in default of the experimental core pipeline and the current schema migration. */
 public class CorePipelineDefaultsTest {
 	@Test public void corePipelineAndLegacyLargeFlagStayConservativeByDefault() {
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_CORE_PIPELINE));

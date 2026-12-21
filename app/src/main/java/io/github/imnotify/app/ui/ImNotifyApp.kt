@@ -443,13 +443,13 @@ private fun QQScreen(settings: SettingsRepository) {
 	val build = remember { runCatching { BuildId.of(context, "com.tencent.mobileqq") }.getOrNull() }
 	val report = remember(build) { support.report(build) }
 	val c = HyperTheme.colors
-	HyperPage("QQ", "通用通知增强（实验构建）") {
-		item { SupportCard("QQ", report) }
+	HyperPage("QQ", "通知增强、直接回复与图片预览") {
+		item { SupportCard(appName = "QQ", report = report, visibleFeatures = QQ_VISIBLE_FEATURES) }
 		item {
-			HyperSection("通用通知增强") {
+			HyperSection("通知增强") {
 				HyperCard {
 					Text(
-						text = "第一阶段仅启用标准 Notification API 路径：保留 QQ 自带 RemoteInput、重建 MessagingStyle 会话；不安装任何 QQ 混淆类 Hook。",
+						text = "QQ 9.2.70 已启用通知增强、文字直接回复、通知图片预览/非原图压缩图；所有内部接口经版本画像和运行时签名校验，失败自动回退原通知。",
 						color = c.textSecondary,
 						fontSize = 12.sp,
 						lineHeight = 17.sp,
@@ -457,26 +457,38 @@ private fun QQScreen(settings: SettingsRepository) {
 					)
 					HyperDivider()
 					HyperToggleRow(
-						title = "启用 QQ 增强（实验性）",
-						subtitle = "默认关闭；启用后仅走通用通知管线，失败自动回退原通知",
+						title = "启用 QQ 增强",
+						subtitle = "默认关闭；关闭后跳过全部 QQ Hook 安装",
 						checked = settings.bool(ModuleSettings.KEY_QQ_ENABLED),
 						icon = Icons.Default.Notifications,
 					) { settings.setBool(ModuleSettings.KEY_QQ_ENABLED, it) }
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
 					HyperToggleRow(
 						title = "快速回复候选",
-						subtitle = "仅在 QQ 通知已有 RemoteInput 时追加短语",
+						subtitle = "在通知直接回复中追加常用短语",
 						checked = settings.bool(ModuleSettings.KEY_QQ_QUICK_REPLY),
 						icon = Icons.AutoMirrored.Filled.Send,
 					) { settings.setBool(ModuleSettings.KEY_QQ_QUICK_REPLY, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
+				}
+			}
+		}
+		item {
+			HyperSection("图片预览") {
+				HyperCard {
 					HyperToggleRow(
-						title = "图片预览（占位）",
-						subtitle = "普通压缩图 Hook 点待真机/JADX 确认",
+						title = "通知内显示图片",
+						subtitle = "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载",
 						checked = settings.bool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW),
 						icon = Icons.Default.Star,
 					) { settings.setBool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, it) }
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
+					ImageWaitControl(settings = settings, qq = true)
+				}
+			}
+		}
+		item {
+			HyperSection("其他") {
+				HyperCard {
 					HyperToggleRow(
 						title = "Markdown 渲染（预留）",
 						subtitle = "待 QQ 文本样式适配后启用",
@@ -494,16 +506,15 @@ private fun QQScreen(settings: SettingsRepository) {
 			}
 		}
 		item {
-			HyperSection("待确认 Hook 点（TODO）") {
+			HyperSection("后续批次") {
 				HyperCard(contentPadding = PaddingValues(16.dp)) {
-					val todos = listOf(
-						"回复：QQ 是否原生带 RemoteInput；若否，需确认回复 Receiver/Service 与 result key",
-						"消息身份：server id、会话 ID、发送者字段来源",
-						"图片：缩略图/中图路径来源与普通压缩图下载接口（禁止原图）",
-						"扩展：已读、撤回、语音接口",
-						"版本注册表：按 versionName + versionCode 精确登记并做运行时签名校验",
+					val notes = listOf(
+						"已完成：通知重建、文字直接回复、通知图片预览/非原图压缩图",
+						"后续将按批次加入：聊天内语音转文本、下载重定向、自动原图、扫码增强",
+						"高风险功能（防撤回、多选撤回、闪照破解）将默认关闭并提供明确风险提示",
+						"扩展功能（侧栏精简、屏蔽 QQ 秀、动画/热更新屏蔽等）单独开关、独立回退",
 					)
-					todos.forEach { todo ->
+					notes.forEach { note ->
 						Row(Modifier.padding(vertical = 5.dp)) {
 							Box(
 								Modifier
@@ -514,7 +525,7 @@ private fun QQScreen(settings: SettingsRepository) {
 							)
 							Spacer(Modifier.width(10.dp))
 							Text(
-								text = todo,
+								text = note,
 								color = c.textSecondary,
 								fontSize = 12.5.sp,
 								lineHeight = 18.sp,
@@ -577,9 +588,10 @@ private fun ImageWaitControl(
 	settings: SettingsRepository,
 	highlighted: Boolean = false,
 	highlightTick: Int = 0,
+	qq: Boolean = false,
 ) {
 	val c = HyperTheme.colors
-	val current = settings.imageWaitMillis()
+	val current = if (qq) settings.qqImageWaitMillis() else settings.imageWaitMillis()
 	var slider by remember(current) { mutableFloatStateOf(current / 100f) }
 	val flash = rememberFlashAlpha(highlighted, highlightTick)
 	Column(
@@ -602,7 +614,10 @@ private fun ImageWaitControl(
 		Slider(
 			value = slider,
 			onValueChange = { slider = it },
-			onValueChangeFinished = { settings.setImageWaitMillis((slider * 100).roundToInt()) },
+			onValueChangeFinished = {
+				val value = (slider * 100).roundToInt()
+				if (qq) settings.setQqImageWaitMillis(value) else settings.setImageWaitMillis(value)
+			},
 			valueRange = (ImagePolicy.MIN_WAIT_MS / 100f)..(ImagePolicy.MAX_WAIT_MS / 100f),
 			colors = SliderDefaults.colors(
 				thumbColor = c.accent,
@@ -628,6 +643,14 @@ private val WECHAT_VISIBLE_FEATURES = setOf(
 	Feature.NORMAL_IMAGE_FETCH,
 	Feature.EMOJI_PRESERVE,
 	Feature.VOICE_TRANSCRIPTION,
+)
+
+private val QQ_VISIBLE_FEATURES = setOf(
+	Feature.NOTIFICATION_ENHANCEMENT,
+	Feature.DIRECT_REPLY,
+	Feature.QUICK_REPLY,
+	Feature.IMAGE_PREVIEW,
+	Feature.NORMAL_IMAGE_FETCH,
 )
 
 private val WECHAT_CHAT_TOGGLES = listOf(

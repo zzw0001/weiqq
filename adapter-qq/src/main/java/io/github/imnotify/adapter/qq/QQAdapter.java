@@ -86,12 +86,17 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
+						BuildId build = null;
 						boolean directReplySupported = false;
+						boolean imageSupported = false;
 						try {
-							final BuildId build = BuildId.of(appContext, QQ_PACKAGE);
+							build = BuildId.of(appContext, QQ_PACKAGE);
 							directReplySupported = versionSupport.capability(Feature.DIRECT_REPLY, build) == Capability.EXACT;
+							imageSupported = versionSupport.capability(Feature.IMAGE_PREVIEW, build) == Capability.EXACT
+									|| versionSupport.capability(Feature.NORMAL_IMAGE_FETCH, build) == Capability.EXACT;
 						} catch (Throwable ignored) {}
-						installNotifyHook(context, appContext, context.processName, directReplySupported);
+						installNotifyHook(context, appContext, context.processName, build,
+								directReplySupported, imageSupported);
 					} catch (Throwable failure) {
 						XposedBridge.rethrowFrameworkError(failure);
 						Log.w(TAG, "QQ setup failed type=" + failure.getClass().getSimpleName());
@@ -286,20 +291,33 @@ public final class QQAdapter implements ImAdapter {
 	}
 
 	private void installNotifyHook(AdapterContext context, Context appContext, String processName,
-			boolean directReplySupported) {
+			BuildId build, boolean directReplySupported, boolean imageSupported) {
 		final DirectReplyHandler replyHandler = new QQDirectReplyHandler(context);
 		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID, null);
-		final ImagePreviewProvider imageProvider = new QQImagePreviewProvider(context);
+
+		final QQMediaProfile mediaProfile = imageSupported && build != null
+				? QQMediaProfile.forVersion(build.versionName, build.versionCode) : null;
+		final QQKernelBridge kernelBridge = mediaProfile != null
+				? new QQKernelBridge(context.classLoader, mediaProfile) : null;
+		final boolean bridgeReady = kernelBridge != null && kernelBridge.isAvailable();
+		final boolean imageReady = imageSupported && bridgeReady;
+
+		final ImagePreviewProvider imageProvider = imageReady
+				? new QQImagePreviewProvider(context, appContext, kernelBridge, mediaProfile)
+				: new QQImagePreviewProvider(context);
 		final ImageLoadCoordinator coordinator = new ImageLoadCoordinator(imageProvider);
 		final ConversationExtractor extractor;
-		if (directReplySupported) {
+		if (directReplySupported || imageReady) {
 			if (targetHooksInstalled.compareAndSet(false, true)) installTargetHooks(context);
 			extractor = new QQConversationExtractor();
 		} else {
 			extractor = new StandardConversationExtractor(
 					ADAPTER_ID, "我", (conversationId, text, completion) -> completion.onResult(false, "unused"), true);
 		}
-		if (BuildConfig.DEBUG) Log.i(TAG, "capability direct_reply=" + (directReplySupported ? "exact" : "generic"));
+		if (BuildConfig.DEBUG) {
+			Log.i(TAG, "capability direct_reply=" + (directReplySupported ? "exact" : "generic")
+					+ " image=" + (imageReady ? "ready" : "off"));
+		}
 		final NotificationEnhancer generic = new GenericNotificationEnhancer(
 				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator);
 		this.enhancer = generic;
@@ -345,6 +363,17 @@ public final class QQAdapter implements ImAdapter {
 	}
 
 	@Override @Nullable public ImagePreviewProvider imagePreviewProvider(@NonNull AdapterContext context) {
+		try {
+			final Context appContext = context.appContext();
+			if (appContext != null) {
+				final BuildId build = BuildId.of(appContext, QQ_PACKAGE);
+				final QQMediaProfile mediaProfile = QQMediaProfile.forVersion(build.versionName, build.versionCode);
+				if (mediaProfile != null) {
+					final QQKernelBridge bridge = new QQKernelBridge(context.classLoader, mediaProfile);
+					return new QQImagePreviewProvider(context, appContext, bridge, mediaProfile);
+				}
+			}
+		} catch (Throwable ignored) {}
 		return new QQImagePreviewProvider(context);
 	}
 
