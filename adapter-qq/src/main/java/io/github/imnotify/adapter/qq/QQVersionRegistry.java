@@ -46,7 +46,8 @@ public final class QQVersionRegistry {
 						QQEnhanceProfile.ID_SKIP_QR_LOGIN_WAIT,
 						QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK,
 						QQEnhanceProfile.ID_AUTO_ORIGINAL,
-						QQEnhanceProfile.ID_DOWNLOAD_REDIRECT))));
+						QQEnhanceProfile.ID_DOWNLOAD_REDIRECT,
+						QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT))));
 	}
 
 	private QQVersionRegistry() {}

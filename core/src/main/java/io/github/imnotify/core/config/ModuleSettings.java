@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 21;
+	public static final int CURRENT_SCHEMA_VERSION = 22;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -109,6 +109,7 @@ public final class ModuleSettings {
 	public static final String KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK = "QQEnhance.remove_qr_login_check";
 	public static final String KEY_QQ_ENHANCE_AUTO_ORIGINAL = "QQEnhance.auto_original_image";
 	public static final String KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT = "QQEnhance.download_redirect";
+	public static final String KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT = "QQEnhance.chat_voice_to_text";
 	public static final String KEY_QQ_DOWNLOAD_REDIRECT_DIR = "QQEnhance.download_redirect_dir";
 	public static final String[] QQ_STRING_KEYS = {
 			KEY_QQ_DOWNLOAD_REDIRECT_DIR
@@ -127,7 +128,8 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
 			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK,
 			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
-			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT
+			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
+			KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT
 	};
 
 	public static final String[] QQ_SLIM_SIDEBAR_KEYS = {
@@ -191,7 +193,8 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
 			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK,
 			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
-			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT
+			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
+			KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT
 	};
 
 	private static final String[] OBSOLETE_KEYS = {

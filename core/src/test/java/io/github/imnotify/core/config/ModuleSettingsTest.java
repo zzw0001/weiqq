@@ -59,6 +59,15 @@ public class ModuleSettingsTest {
 		assertTrue(ModuleSettings.isStringKey(ModuleSettings.KEY_WX_DOWNLOAD_REDIRECT_DIR));
 	}
 
+	@Test public void schema22AddsQqChatVoiceSwitchWithoutOverwritingStoredChoices() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 21);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT));
+		assertEquals(Boolean.FALSE,
+				ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT));
+	}
+
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
 		Map<String, Boolean> local = new LinkedHashMap<>();
 		local.put(ModuleSettings.KEY_ENABLED, false);

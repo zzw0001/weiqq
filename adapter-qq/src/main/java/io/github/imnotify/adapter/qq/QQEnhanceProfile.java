@@ -29,6 +29,7 @@ final class QQEnhanceProfile {
 	static final String ID_REMOVE_QR_LOGIN_CHECK = "remove_qr_login_check";
 	static final String ID_AUTO_ORIGINAL = "auto_original_image";
 	static final String ID_DOWNLOAD_REDIRECT = "download_redirect";
+	static final String ID_CHAT_VOICE_TO_TEXT = "chat_voice_to_text";
 
 	static final String TARGET_CONVERSATION_TITLE_BUTTON =
 			"com.tencent.mobileqq.util.conversationtitlebutton.a";
@@ -85,6 +86,10 @@ final class QQEnhanceProfile {
 			"com.tencent.guild.api.msg.impl.GuildMsgApiImpl";
 	static final String METHOD_GET_NT_KERNEL_EXT_DATA_PATH = "getNTKernelExtDataPath";
 	static final String QQ_RECV_RELATIVE_DIR = "Tencent/QQfile_recv";
+
+	// Chat voice message auto transcription anchor, verified on 9.2.70.
+	static final String TARGET_AIO_PTT_CONTENT_COMPONENT =
+			"com.tencent.mobileqq.aio.msglist.holder.component.ptt.AIOPttContentComponent";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

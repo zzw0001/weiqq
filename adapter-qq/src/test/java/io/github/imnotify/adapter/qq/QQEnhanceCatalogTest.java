@@ -21,7 +21,7 @@ import io.github.imnotify.core.enhance.ProcessScope;
 public class QQEnhanceCatalogTest {
 	@Test public void catalogIsConservativeAndRegistryGated() {
 		final List<EnhancePlugin> plugins = QQEnhanceCatalog.plugins();
-		assertEquals(9, plugins.size());
+		assertEquals(10, plugins.size());
 		final Map<String, EnhanceRisk> expectedRisk = new HashMap<>();
 		expectedRisk.put(QQEnhanceProfile.ID_HIDE_QQ_SHOW, EnhanceRisk.LOW);
 		expectedRisk.put(QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION, EnhanceRisk.LOW);
@@ -32,6 +32,7 @@ public class QQEnhanceCatalogTest {
 		expectedRisk.put(QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK, EnhanceRisk.MEDIUM);
 		expectedRisk.put(QQEnhanceProfile.ID_AUTO_ORIGINAL, EnhanceRisk.LOW);
 		expectedRisk.put(QQEnhanceProfile.ID_DOWNLOAD_REDIRECT, EnhanceRisk.MEDIUM);
+		expectedRisk.put(QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, EnhanceRisk.LOW);
 		final Map<String, ProcessScope> expectedScope = new HashMap<>();
 		expectedScope.put(QQEnhanceProfile.ID_HIDE_QQ_SHOW, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION, ProcessScope.MAIN);
@@ -42,6 +43,7 @@ public class QQEnhanceCatalogTest {
 		expectedScope.put(QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_AUTO_ORIGINAL, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_DOWNLOAD_REDIRECT, ProcessScope.MAIN);
+		expectedScope.put(QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, ProcessScope.MAIN);
 
 		final Set<String> keys = new HashSet<>();
 		final Set<String> ids = new HashSet<>();

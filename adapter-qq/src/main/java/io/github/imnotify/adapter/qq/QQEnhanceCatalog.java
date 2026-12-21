@@ -46,6 +46,9 @@ final class QQEnhanceCatalog {
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
 				QQEnhanceProfile.ID_DOWNLOAD_REDIRECT, EnhanceRisk.MEDIUM, ProcessScope.MAIN,
 				DownloadRedirectHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
+				QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, EnhanceRisk.LOW, ProcessScope.MAIN,
+				ChatVoiceToTextHook::install);
 		return out;
 	}
 

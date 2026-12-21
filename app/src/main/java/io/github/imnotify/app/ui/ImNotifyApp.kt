@@ -526,7 +526,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						"第二批已完成：屏蔽 QQ 秀、屏蔽游戏动画、禁用聊天右侧抽屉、精简侧边栏",
 						"第三批已完成：屏蔽热更新、跳过扫码等待、解除扫码限制",
 						"第四批已完成：自动勾选原图、下载重定向",
-						"后续批次：聊天语音转文本、防撤回/多选撤回/闪照破解、崩溃提示",
+						"第五批已完成：聊天语音自动转文本（仅聊天内，不写回消息/数据库）",
+						"后续批次：防撤回/多选撤回/闪照破解、崩溃提示",
 						"高风险功能默认关闭并提供明确风险提示",
 					)
 					notes.forEach { note ->
@@ -710,6 +711,7 @@ private val QQ_ENHANCE_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR, "精简侧边栏", "隐藏左侧边栏中不需要的入口", Icons.Default.Person, dialog = ConfigDialog.QQ_SLIM_SIDEBAR),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL, "自动勾选原图", "聊天相册半屏面板与全屏相册自动勾选「原图」", Icons.Default.CheckCircle),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT, "下载重定向", "将接收的 QQ 文件重定向保存到指定目录", Icons.Default.Share, dialog = ConfigDialog.QQ_DOWNLOAD_REDIRECT),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT, "聊天语音自动转文本", "聊天界面收到语音消息时自动触发原生转写（仅聊天内）", Icons.Default.Phone),
 )
 
 private val QQ_SYSTEM_TOGGLES = listOf(
