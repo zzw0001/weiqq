@@ -5,8 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,9 +70,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +95,7 @@ import io.github.imnotify.core.adapter.SupportReport
 import io.github.imnotify.core.config.ModuleSettings
 import io.github.imnotify.core.media.ImagePolicy
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -458,6 +467,7 @@ private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialo
 	}
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -> Unit) {
 	val context = LocalContext.current
@@ -472,6 +482,21 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 	var searchFocused by remember { mutableStateOf(false) }
 	var highlightKey by remember { mutableStateOf<String?>(null) }
 	var highlightTick by remember { mutableIntStateOf(0) }
+	val bringRequesters = remember {
+		QQ_SEARCH_ENTRIES.associate { it.key to BringIntoViewRequester() }
+	}
+	val rowBounds = remember { mutableMapOf<String, Rect>() }
+	val rowModifiers = remember(bringRequesters) {
+		bringRequesters.mapValues { (key, requester) ->
+			Modifier
+				.bringIntoViewRequester(requester)
+				.onGloballyPositioned { coordinates ->
+					rowBounds[key] = coordinates.boundsInRoot()
+				}
+		}
+	}
+	val density = LocalDensity.current
+	val rootView = LocalView.current
 
 	val jumpToEntry: (SearchEntry) -> Unit = { entry ->
 		searchQuery = ""
@@ -480,6 +505,23 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 		scope.launch {
 			highlightKey = null
 			listState.animateScrollToItem(entry.sectionIndex)
+			yield()
+			bringRequesters[entry.key]?.bringIntoView()
+			yield()
+			val bounds = rowBounds[entry.key]
+			if (bounds != null && rootView.height > 0) {
+				val safeTop = with(density) { 88.dp.toPx() }
+				val safeBottom = rootView.height - with(density) { 96.dp.toPx() }
+				val delta = when {
+					bounds.bottom > safeBottom -> bounds.bottom - safeBottom
+					bounds.top < safeTop -> bounds.top - safeTop
+					else -> 0f
+				}
+				if (delta != 0f) {
+					listState.animateScrollBy(delta)
+					yield()
+				}
+			}
 			highlightKey = entry.key
 			highlightTick += 1
 		}
@@ -518,6 +560,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "默认关闭；关闭后跳过全部 QQ Hook 安装",
 						checked = settings.bool(ModuleSettings.KEY_QQ_ENABLED),
 						icon = Icons.Default.Notifications,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_ENABLED] ?: Modifier,
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_ENABLED,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_ENABLED, it) }
@@ -527,6 +570,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "在通知直接回复中追加常用短语",
 						checked = settings.bool(ModuleSettings.KEY_QQ_QUICK_REPLY),
 						icon = Icons.AutoMirrored.Filled.Send,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_QUICK_REPLY] ?: Modifier,
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_QUICK_REPLY,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_QUICK_REPLY, it) }
@@ -541,6 +585,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载",
 						checked = settings.bool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW),
 						icon = Icons.Default.Star,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_IMAGE_PREVIEW] ?: Modifier,
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_IMAGE_PREVIEW,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, it) }
@@ -550,14 +595,15 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						highlighted = highlightKey == SEARCH_KEY_QQ_IMAGE_WAIT,
 						highlightTick = highlightTick,
 						qq = true,
+						modifier = rowModifiers[SEARCH_KEY_QQ_IMAGE_WAIT] ?: Modifier,
 					)
 				}
 			}
 		}
-		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
-		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
-		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
-		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure, highlightKey, highlightTick) }
+		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
 		item {
 			HyperCard {
 				HyperNavRow(
@@ -585,6 +631,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "待 QQ 文本样式适配后启用",
 						checked = settings.bool(ModuleSettings.KEY_QQ_MARKDOWN),
 						icon = Icons.Default.Face,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_MARKDOWN] ?: Modifier,
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_MARKDOWN,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_MARKDOWN, it) }
@@ -594,6 +641,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						subtitle = "需要 QQ 原生已读接口确认后启用",
 						checked = settings.bool(ModuleSettings.KEY_QQ_SWIPE_READ),
 						icon = Icons.Default.CheckCircle,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_SWIPE_READ] ?: Modifier,
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_SWIPE_READ,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_SWIPE_READ, it) }
@@ -688,13 +736,14 @@ private fun ImageWaitControl(
 	highlighted: Boolean = false,
 	highlightTick: Int = 0,
 	qq: Boolean = false,
+	modifier: Modifier = Modifier,
 ) {
 	val c = HyperTheme.colors
 	val current = if (qq) settings.qqImageWaitMillis() else settings.imageWaitMillis()
 	var slider by remember(current) { mutableFloatStateOf(current / 100f) }
 	val flash = rememberFlashAlpha(highlighted, highlightTick)
 	Column(
-		Modifier
+		modifier = modifier
 			.fillMaxWidth()
 			.background(c.accent.copy(alpha = 0.20f * flash))
 			.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
@@ -1164,6 +1213,7 @@ private fun ToggleSection(
 	onConfigure: (ConfigDialog) -> Unit,
 	highlightKey: String? = null,
 	highlightTick: Int = 0,
+	rowModifiers: Map<String, Modifier> = emptyMap(),
 ) {
 	HyperSection(title) {
 		HyperCard {
@@ -1177,6 +1227,7 @@ private fun ToggleSection(
 					highRisk = toggle.highRisk,
 					actionLabel = if (toggle.dialog != null) "配置" else null,
 					onAction = toggle.dialog?.let { dialog -> { onConfigure(dialog) } },
+					modifier = rowModifiers[toggle.key] ?: Modifier,
 					highlighted = highlightKey == toggle.key,
 					highlightTick = highlightTick,
 				) {

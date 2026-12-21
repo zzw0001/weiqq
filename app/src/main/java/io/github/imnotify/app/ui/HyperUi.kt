@@ -241,6 +241,7 @@ fun HyperToggleRow(
 	actionLabel: String? = null,
 	onAction: (() -> Unit)? = null,
 	rowPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+	modifier: Modifier = Modifier,
 	highlighted: Boolean = false,
 	highlightTick: Int = 0,
 	onCheckedChange: (Boolean) -> Unit,
@@ -248,7 +249,7 @@ fun HyperToggleRow(
 	val c = HyperTheme.colors
 	val flash = rememberFlashAlpha(highlighted, highlightTick)
 	Row(
-		modifier = Modifier
+		modifier = modifier
 			.fillMaxWidth()
 			.background(c.accent.copy(alpha = 0.20f * flash))
 			.clickable { onCheckedChange(!checked) }
