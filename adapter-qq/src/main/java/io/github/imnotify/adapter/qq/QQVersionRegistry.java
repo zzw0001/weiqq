@@ -44,7 +44,9 @@ public final class QQVersionRegistry {
 						QQEnhanceProfile.ID_SLIM_SIDEBAR,
 						QQEnhanceProfile.ID_DISABLE_HOT_UPDATE,
 						QQEnhanceProfile.ID_SKIP_QR_LOGIN_WAIT,
-						QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK))));
+						QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK,
+						QQEnhanceProfile.ID_AUTO_ORIGINAL,
+						QQEnhanceProfile.ID_DOWNLOAD_REDIRECT))));
 	}
 
 	private QQVersionRegistry() {}

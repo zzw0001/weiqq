@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 20;
+	public static final int CURRENT_SCHEMA_VERSION = 21;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -107,6 +107,16 @@ public final class ModuleSettings {
 	public static final String KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE = "QQEnhance.disable_hot_update";
 	public static final String KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT = "QQEnhance.skip_qr_login_wait";
 	public static final String KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK = "QQEnhance.remove_qr_login_check";
+	public static final String KEY_QQ_ENHANCE_AUTO_ORIGINAL = "QQEnhance.auto_original_image";
+	public static final String KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT = "QQEnhance.download_redirect";
+	public static final String KEY_QQ_DOWNLOAD_REDIRECT_DIR = "QQEnhance.download_redirect_dir";
+	public static final String[] QQ_STRING_KEYS = {
+			KEY_QQ_DOWNLOAD_REDIRECT_DIR
+	};
+	public static final String[] STRING_KEYS = {
+			KEY_WX_DOWNLOAD_REDIRECT_DIR,
+			KEY_QQ_DOWNLOAD_REDIRECT_DIR
+	};
 
 	public static final String[] QQ_ENHANCE_KEYS = {
 			KEY_QQ_ENHANCE_HIDE_QQ_SHOW,
@@ -115,7 +125,9 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_SLIM_SIDEBAR,
 			KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE,
 			KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
-			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK
+			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK,
+			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
+			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT
 	};
 
 	public static final String[] QQ_SLIM_SIDEBAR_KEYS = {
@@ -177,7 +189,9 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_SLIM_VIP_CARD,
 			KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE,
 			KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
-			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK
+			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK,
+			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
+			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT
 	};
 
 	private static final String[] OBSOLETE_KEYS = {
@@ -216,6 +230,12 @@ public final class ModuleSettings {
 	public static boolean isWeChatStringKey(@Nullable String key) {
 		if (key == null) return false;
 		for (String candidate : WECHAT_STRING_KEYS) if (candidate.equals(key)) return true;
+		return false;
+	}
+
+	public static boolean isStringKey(@Nullable String key) {
+		if (key == null) return false;
+		for (String candidate : STRING_KEYS) if (candidate.equals(key)) return true;
 		return false;
 	}
 
@@ -395,7 +415,7 @@ public final class ModuleSettings {
 		remoteEditor.putString(PREF_IMAGE_WAIT_MS, wait);
 		localEditor.putString(PREF_QQ_IMAGE_WAIT_MS, qqWait);
 		remoteEditor.putString(PREF_QQ_IMAGE_WAIT_MS, qqWait);
-		for (String key : WECHAT_STRING_KEYS) {
+		for (String key : STRING_KEYS) {
 			String localValue = readStoredString(local, key);
 			String remoteValue = readStoredString(remote, key);
 			String value = localValue != null ? localValue : (remoteValue != null ? remoteValue : defaultString(key));

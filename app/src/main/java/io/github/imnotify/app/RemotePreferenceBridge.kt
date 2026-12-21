@@ -44,7 +44,7 @@ class RemotePreferenceBridge(context: Context) : SharedPreferences.OnSharedPrefe
 		val isBoolean = ModuleSettings.BOOLEAN_KEYS.contains(key)
 		val isImageWait = key == ModuleSettings.PREF_IMAGE_WAIT_MS
 		val isQqImageWait = key == ModuleSettings.PREF_QQ_IMAGE_WAIT_MS
-		val isString = ModuleSettings.isWeChatStringKey(key)
+		val isString = ModuleSettings.isStringKey(key)
 		if (!isBoolean && !isImageWait && !isQqImageWait && !isString) return // UI-only preferences stay local.
 		try {
 			val editor = remoteService.getRemotePreferences(ModuleSettings.GROUP).edit()

@@ -93,7 +93,7 @@ private enum class Screen(val label: String, val icon: ImageVector) {
 	ABOUT("关于", Icons.Default.Info),
 }
 
-private enum class ConfigDialog { SLIM_ME, QQ_SLIM_SIDEBAR, DOWNLOAD_REDIRECT }
+private enum class ConfigDialog { SLIM_ME, QQ_SLIM_SIDEBAR, DOWNLOAD_REDIRECT, QQ_DOWNLOAD_REDIRECT }
 
 private data class FeatureToggle(
 	val key: String,
@@ -149,6 +149,7 @@ fun ImNotifyApp(settings: SettingsRepository) {
 				ConfigDialog.SLIM_ME -> SlimMeConfigDialog(settings) { activeDialog = null }
 				ConfigDialog.QQ_SLIM_SIDEBAR -> QQSlimSidebarConfigDialog(settings) { activeDialog = null }
 				ConfigDialog.DOWNLOAD_REDIRECT -> DownloadRedirectDialog(settings) { activeDialog = null }
+				ConfigDialog.QQ_DOWNLOAD_REDIRECT -> QQDownloadRedirectDialog(settings) { activeDialog = null }
 				null -> Unit
 			}
 		}
@@ -524,7 +525,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						"已完成：通知重建、文字直接回复、通知图片预览/非原图压缩图",
 						"第二批已完成：屏蔽 QQ 秀、屏蔽游戏动画、禁用聊天右侧抽屉、精简侧边栏",
 						"第三批已完成：屏蔽热更新、跳过扫码等待、解除扫码限制",
-						"后续批次：自动原图、下载重定向、聊天语音转文本、防撤回/多选撤回/闪照破解、崩溃提示",
+						"第四批已完成：自动勾选原图、下载重定向",
+						"后续批次：聊天语音转文本、防撤回/多选撤回/闪照破解、崩溃提示",
 						"高风险功能默认关闭并提供明确风险提示",
 					)
 					notes.forEach { note ->
@@ -706,6 +708,8 @@ private val QQ_ENHANCE_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION, "屏蔽游戏动画", "屏蔽特定文本消息触发的游戏相关弹出动画（AIO 彩蛋）", Icons.Default.PlayArrow),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER, "禁用聊天右侧抽屉", "屏蔽聊天界面右滑拉起的右侧抽屉，不钳制全局触摸事件", Icons.Default.Lock),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR, "精简侧边栏", "隐藏左侧边栏中不需要的入口", Icons.Default.Person, dialog = ConfigDialog.QQ_SLIM_SIDEBAR),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL, "自动勾选原图", "聊天相册半屏面板与全屏相册自动勾选「原图」", Icons.Default.CheckCircle),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT, "下载重定向", "将接收的 QQ 文件重定向保存到指定目录", Icons.Default.Share, dialog = ConfigDialog.QQ_DOWNLOAD_REDIRECT),
 )
 
 private val QQ_SYSTEM_TOGGLES = listOf(
@@ -850,6 +854,41 @@ private fun DownloadRedirectDialog(settings: SettingsRepository, onDismiss: () -
 			HyperSecondaryButton("取消", onDismiss, Modifier.weight(1f))
 			HyperPrimaryButton("保存", {
 				settings.setString(ModuleSettings.KEY_WX_DOWNLOAD_REDIRECT_DIR, path.trim())
+				onDismiss()
+			}, Modifier.weight(1.15f))
+		},
+	)
+}
+
+@Composable
+private fun QQDownloadRedirectDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
+	val c = HyperTheme.colors
+	var path by remember {
+		mutableStateOf(settings.string(ModuleSettings.KEY_QQ_DOWNLOAD_REDIRECT_DIR, ""))
+	}
+	HyperDialog(
+		title = "QQ 文件下载重定向",
+		onDismiss = onDismiss,
+		content = {
+			HyperTextField(
+				value = path,
+				onValueChange = { path = it },
+				label = "保存目录",
+				placeholder = "/storage/emulated/0/Download/QQ",
+			)
+			Spacer(Modifier.height(10.dp))
+			Text(
+				"留空使用默认目录 /storage/emulated/0/Download/QQ；仅对新下载的聊天文件生效。目录不可写时自动回退默认路径，修改后需重启 QQ。",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				lineHeight = 17.sp,
+			)
+		},
+		actions = {
+			HyperSecondaryButton("恢复默认", { path = "" }, Modifier.weight(1f))
+			HyperSecondaryButton("取消", onDismiss, Modifier.weight(1f))
+			HyperPrimaryButton("保存", {
+				settings.setString(ModuleSettings.KEY_QQ_DOWNLOAD_REDIRECT_DIR, path.trim())
 				onDismiss()
 			}, Modifier.weight(1.15f))
 		},

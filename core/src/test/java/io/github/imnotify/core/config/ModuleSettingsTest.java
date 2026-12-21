@@ -49,6 +49,16 @@ public class ModuleSettingsTest {
 		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT));
 	}
 
+	@Test public void schema21AddsQqAlbumAndRedirectKeysWithoutOverwritingStoredChoices() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 20);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL));
+		assertTrue(ModuleSettings.isStringKey(ModuleSettings.KEY_QQ_DOWNLOAD_REDIRECT_DIR));
+		assertTrue(ModuleSettings.isStringKey(ModuleSettings.KEY_WX_DOWNLOAD_REDIRECT_DIR));
+	}
+
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
 		Map<String, Boolean> local = new LinkedHashMap<>();
 		local.put(ModuleSettings.KEY_ENABLED, false);

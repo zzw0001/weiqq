@@ -27,6 +27,8 @@ final class QQEnhanceProfile {
 	static final String ID_DISABLE_HOT_UPDATE = "disable_hot_update";
 	static final String ID_SKIP_QR_LOGIN_WAIT = "skip_qr_login_wait";
 	static final String ID_REMOVE_QR_LOGIN_CHECK = "remove_qr_login_check";
+	static final String ID_AUTO_ORIGINAL = "auto_original_image";
+	static final String ID_DOWNLOAD_REDIRECT = "download_redirect";
 
 	static final String TARGET_CONVERSATION_TITLE_BUTTON =
 			"com.tencent.mobileqq.util.conversationtitlebutton.a";
@@ -67,6 +69,22 @@ final class QQEnhanceProfile {
 			"com.tencent.biz.qrcode.activity.QRLoginAuthActivity";
 	static final String TARGET_DIALOG_UTIL = "com.tencent.mobileqq.utils.DialogUtil";
 	static final String TARGET_QR_AGENT_LOGIN_MANAGER = "com.tencent.open.agent.QrAgentLoginManager";
+
+	// Image picker / original-photo anchors, verified on 9.2.70.
+	static final String TARGET_PHOTO_PANEL_VB =
+			"com.tencent.mobileqq.aio.panel.photo.PhotoPanelVB";
+	static final String METHOD_HANDLE_UI_STATE = "handleUIState";
+	static final String TARGET_QBASEALBUM_CONFIG =
+			"com.tencent.qqnt.qbasealbum.model.Config";
+	static final String METHOD_CONFIG_QUALITY_RAW = "s";
+
+	// File receive redirect anchors, verified on 9.2.70.
+	static final String TARGET_VFS_ASSISTANT_UTILS = "com.tencent.mobileqq.vfs.VFSAssistantUtils";
+	static final String METHOD_GET_SDK_PRIVATE_PATH = "getSDKPrivatePath";
+	static final String TARGET_GUILD_MSG_API_IMPL =
+			"com.tencent.guild.api.msg.impl.GuildMsgApiImpl";
+	static final String METHOD_GET_NT_KERNEL_EXT_DATA_PATH = "getNTKernelExtDataPath";
+	static final String QQ_RECV_RELATIVE_DIR = "Tencent/QQfile_recv";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

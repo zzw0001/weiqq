@@ -40,6 +40,12 @@ final class QQEnhanceCatalog {
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK,
 				QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK, EnhanceRisk.MEDIUM, ProcessScope.MAIN,
 				RemoveQrLoginCheckHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL,
+				QQEnhanceProfile.ID_AUTO_ORIGINAL, EnhanceRisk.LOW, ProcessScope.MAIN,
+				AutoOriginalImageHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
+				QQEnhanceProfile.ID_DOWNLOAD_REDIRECT, EnhanceRisk.MEDIUM, ProcessScope.MAIN,
+				DownloadRedirectHook::install);
 		return out;
 	}
 
