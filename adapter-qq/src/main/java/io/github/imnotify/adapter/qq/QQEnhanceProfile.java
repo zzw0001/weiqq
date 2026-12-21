@@ -116,6 +116,13 @@ final class QQEnhanceProfile {
 			"com.tencent.mobileqq.aio.msglist.holder.component.pic.AIOPicContentComponent";
 	static final String TARGET_AIO_DATA_MSG_ITEM = "com.tencent.aio.data.msglist.a";
 	static final String TARGET_MVI_UI_STATE = "com.tencent.mvi.base.mvi.MviUIState";
+	// Kernel profile cache used only to show a contact remark/nickname in the anti-revoke notice.
+	static final String TARGET_KERNEL_SERVICE = "com.tencent.qqnt.kernel.api.IKernelService";
+	static final String TARGET_WRAPPER_SESSION =
+			"com.tencent.qqnt.kernel.nativeinterface.IQQNTWrapperSession";
+	static final String TARGET_KERNEL_PROFILE_SERVICE =
+			"com.tencent.qqnt.kernel.nativeinterface.IKernelProfileService";
+	static final String TARGET_CORE_INFO = "com.tencent.qqnt.kernel.nativeinterface.CoreInfo";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

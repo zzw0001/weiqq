@@ -94,6 +94,16 @@ final class AntiRevokeIndicator {
 				|| getMsgRecord.getReturnType() != msgRecordClass) {
 			throw new NoSuchMethodException("AIOMsgItem.getMsgRecord()");
 		}
+		final Method getRemarkName = msgItemClass.getMethod("B0");
+		if (getRemarkName.getParameterCount() != 0
+				|| getRemarkName.getReturnType() != CharSequence.class) {
+			throw new NoSuchMethodException("AIOMsgItem.B0()");
+		}
+		final Method getNickName = msgItemClass.getMethod("B");
+		if (getNickName.getParameterCount() != 0
+				|| getNickName.getReturnType() != CharSequence.class) {
+			throw new NoSuchMethodException("AIOMsgItem.B()");
+		}
 		bindMethod.setAccessible(true);
 		stateMethod.setAccessible(true);
 		getCurrentMessage.setAccessible(true);
@@ -101,8 +111,10 @@ final class AntiRevokeIndicator {
 		getContentComponent.setAccessible(true);
 
 		final SharedPreferences preferences = context.preferences();
-		final Binder binder = new Binder(msgItemClass, msgRecordClass, getMsgRecord, getCurrentMessage,
-				getRoot, getContentComponent, getContentView, preferences, key);
+		final QQDisplayNameResolver nameResolver = QQDisplayNameResolver.create(loader);
+		final Binder binder = new Binder(msgItemClass, msgRecordClass, getMsgRecord, getRemarkName,
+				getNickName, getCurrentMessage, getRoot, getContentComponent, getContentView,
+				preferences, key, nameResolver);
 		sMainHandler = new Handler(Looper.getMainLooper());
 		QQMessageMarks.setRecallListener(AntiRevokeIndicator::scheduleRefresh);
 
@@ -292,19 +304,23 @@ final class AntiRevokeIndicator {
 
 	private static final class Binder {
 		private final Class<?> msgItemClass, msgRecordClass;
-		private final Method getMsgRecord, getCurrentMessage, getRoot, getContentComponent,
-				getContentView;
+		private final Method getMsgRecord, getRemarkName, getNickName, getCurrentMessage, getRoot,
+				getContentComponent, getContentView;
 		private final Field chatType, peerUid, guildId, senderUid, msgId, msgSeq, msgRandom, msgTime;
 		private final Field sendRemarkName, sendNickName, sendMemberName, peerName;
+		private final QQDisplayNameResolver nameResolver;
 		private final SharedPreferences preferences;
 		private final String key;
 
 		Binder(Class<?> msgItemClass, Class<?> msgRecordClass, Method getMsgRecord,
-				Method getCurrentMessage, Method getRoot, Method getContentComponent,
-				Method getContentView, SharedPreferences preferences, String key) throws Throwable {
+				Method getRemarkName, Method getNickName, Method getCurrentMessage, Method getRoot,
+				Method getContentComponent, Method getContentView, SharedPreferences preferences,
+				String key, @Nullable QQDisplayNameResolver nameResolver) throws Throwable {
 			this.msgItemClass = msgItemClass;
 			this.msgRecordClass = msgRecordClass;
 			this.getMsgRecord = getMsgRecord;
+			this.getRemarkName = getRemarkName;
+			this.getNickName = getNickName;
 			this.getCurrentMessage = getCurrentMessage;
 			this.getRoot = getRoot;
 			this.getContentComponent = getContentComponent;
@@ -321,6 +337,7 @@ final class AntiRevokeIndicator {
 			this.sendNickName = requireField(msgRecordClass, "sendNickName", String.class);
 			this.sendMemberName = requireField(msgRecordClass, "sendMemberName", String.class);
 			this.peerName = requireField(msgRecordClass, "peerName", String.class);
+			this.nameResolver = nameResolver;
 			this.preferences = preferences;
 			this.key = key;
 		}
@@ -340,7 +357,7 @@ final class AntiRevokeIndicator {
 					msgSeq.getLong(record),
 					msgRandom.getLong(record),
 					msgTime.getLong(record));
-			final String displayName = resolveDisplayName(record);
+			final String displayName = resolveDisplayName(maybeMessage, record);
 			final String noticeText = "\"" + (displayName.isEmpty() ? "对方" : displayName) + "\""
 					+ NOTICE_SUFFIX;
 			final Object rootObj = getRoot.invoke(vb);
@@ -362,7 +379,39 @@ final class AntiRevokeIndicator {
 			runOnMain(() -> applyInternal(root, bubbleRef, snapshot, noticeText, marked));
 		}
 
-		private String resolveDisplayName(@NonNull Object record) throws IllegalAccessException {
+		private String resolveDisplayName(@NonNull Object message, @NonNull Object record)
+				throws IllegalAccessException {
+			// B0() is AIOMsgItem's remark-preferring display name (contact remark, then card/nick).
+			try {
+				final Object value = getRemarkName.invoke(message);
+				if (value instanceof CharSequence) {
+					final String text = value.toString().trim();
+					if (!text.isEmpty()) return text;
+				}
+			} catch (Throwable ignored) {
+				// Try the kernel profile cache next.
+			}
+			// Kernel profile cache: CoreInfo.remark first, then CoreInfo.nick.
+			if (nameResolver != null) {
+				final int chat = chatType.getInt(record);
+				final String peer = stringField(peerUid, record);
+				final String sender = stringField(senderUid, record);
+				String uid = chat == 1 ? peer : sender;
+				if (uid.isEmpty()) uid = chat == 1 ? sender : peer;
+				final String resolved = nameResolver.lookup(uid);
+				if (resolved != null && !resolved.trim().isEmpty()) return resolved.trim();
+			}
+			// Last fallbacks: the raw sender nickname and message record fields.
+			try {
+				final Object value = getNickName.invoke(message);
+				if (value instanceof CharSequence) {
+					final String text = value.toString().trim();
+					if (!text.isEmpty()) return text;
+				}
+			} catch (Throwable ignored) {
+				// Fall through to record fields.
+			}
+			// Raw message record fields.
 			final Field[] candidates = new Field[]{
 					sendRemarkName, sendNickName, sendMemberName, peerName};
 			for (Field field : candidates) {
@@ -373,6 +422,12 @@ final class AntiRevokeIndicator {
 				}
 			}
 			return "";
+		}
+
+		private static String stringField(@NonNull Field field, @NonNull Object target)
+				throws IllegalAccessException {
+			final Object value = field.get(target);
+			return value instanceof String ? (String) value : "";
 		}
 
 		private static Field requireField(Class<?> clazz, String name, Class<?> type)
