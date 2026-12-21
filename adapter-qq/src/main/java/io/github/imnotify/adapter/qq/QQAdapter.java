@@ -330,8 +330,12 @@ public final class QQAdapter implements ImAdapter {
 			Log.i(TAG, "capability direct_reply=" + (directReplySupported ? "exact" : "generic")
 					+ " image=" + (imageReady ? "ready" : "off"));
 		}
+		final QQAvatarProvider avatarProvider = QQAvatarProvider.create(context.classLoader);
+		if (BuildConfig.DEBUG) {
+			Log.i(TAG, "avatar_provider=" + (avatarProvider != null));
+		}
 		final NotificationEnhancer generic = new GenericNotificationEnhancer(
-				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator);
+				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator, avatarProvider);
 		this.enhancer = generic;
 		this.replyProxy = proxy;
 		this.imageCoordinator = coordinator;

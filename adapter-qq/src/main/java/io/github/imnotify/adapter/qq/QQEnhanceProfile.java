@@ -124,6 +124,17 @@ final class QQEnhanceProfile {
 	static final String TARGET_KERNEL_PROFILE_SERVICE =
 			"com.tencent.qqnt.kernel.nativeinterface.IKernelProfileService";
 	static final String TARGET_CORE_INFO = "com.tencent.qqnt.kernel.nativeinterface.CoreInfo";
+	static final String TARGET_KERNEL_AVATAR_SERVICE =
+			"com.tencent.qqnt.kernel.nativeinterface.IKernelAvatarService";
+	static final String TARGET_AVATAR_SIZE = "com.tencent.qqnt.kernel.nativeinterface.AvatarSize";
+	// QQ host face decoder cache for real contact/group avatars in rebuilt notifications.
+	static final String TARGET_QQ_AVATAR_SERVICE =
+			"com.tencent.mobileqq.avatar.api.IQQAvatarService";
+	static final String TARGET_APP_INTERFACE = "com.tencent.common.app.AppInterface";
+	static final String TARGET_FACE_DECODER = "com.tencent.mobileqq.app.face.IFaceDecoder";
+	static final String TARGET_FACE_DECODER_IMPL = "com.tencent.mobileqq.app.face.FaceDecoder";
+	static final String TARGET_DECODE_LISTENER =
+			"com.tencent.mobileqq.avatar.listener.DecodeTaskCompletionListener";
 
 	// QQ crash reporter interface verified on 9.2.70/13350: QQCrashReportManager has exactly one
 	// public, non-static void two-parameter entry (String, com.tencent.qqperf.monitor.crash.f)

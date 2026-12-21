@@ -56,4 +56,38 @@ public class GenericNotificationEnhancerTest {
 		assertEquals(1, style.getMessages().size());
 		assertNotNull(style.getMessages().get(0).getPerson());
 	}
+
+	@Test public void prefersAdapterProvidedAvatarOverOriginalLargeIcon() {
+		final Context context = RuntimeEnvironment.getApplication();
+		final Bitmap placeholder = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+		placeholder.eraseColor(Color.GRAY);
+		final Bitmap realAvatar = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
+		realAvatar.eraseColor(Color.GREEN);
+		final Notification original = new NotificationCompat.Builder(context, "chat")
+				.setSmallIcon(android.R.drawable.sym_action_chat)
+				.setLargeIcon(placeholder)
+				.setContentTitle("ZwZ")
+				.setContentText("你好")
+				.build();
+		final ConversationExtractor extractor = request -> new ConversationSnapshot(
+				"qq", "qq|1|peer", "ZwZ", false, Sender.self("我"),
+				Collections.singletonList(new NormalizedMessage("qq|1|peer", "m1",
+						new Sender("peer", "ZwZ", false), "你好", 1000L,
+						NormalizedMessage.Kind.TEXT, null, true, false)),
+				null, null, false);
+		final boolean[] providerCalled = {false};
+		final ConversationAvatarProvider avatarProvider = (ctx, snapshot) -> {
+			providerCalled[0] = true;
+			return realAvatar;
+		};
+		final GenericNotificationEnhancer enhancer = new GenericNotificationEnhancer(
+				"qq", extractor, null, null, null, null, avatarProvider);
+		final EnhancementResult result = enhancer.enhance(new EnhancementRequest(context,
+				context.getSystemService(NotificationManager.class), null, 8, original, null));
+
+		assertEquals(EnhancementResult.Kind.REPLACE, result.kind);
+		assertEquals(true, providerCalled[0]);
+		assertNotNull(result.notification);
+		assertNotNull(result.notification.getLargeIcon());
+	}
 }
