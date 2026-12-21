@@ -68,6 +68,15 @@ public class ModuleSettingsTest {
 				ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT));
 	}
 
+	@Test public void schema23AddsHighRiskQqSwitchesDefaultOffAndPreserveStoredChoices() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 22);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC));
+	}
+
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
 		Map<String, Boolean> local = new LinkedHashMap<>();
 		local.put(ModuleSettings.KEY_ENABLED, false);

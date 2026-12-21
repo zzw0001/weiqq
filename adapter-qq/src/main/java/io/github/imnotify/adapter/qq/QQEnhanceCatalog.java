@@ -49,6 +49,15 @@ final class QQEnhanceCatalog {
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
 				QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, EnhanceRisk.LOW, ProcessScope.MAIN,
 				ChatVoiceToTextHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL,
+				QQEnhanceProfile.ID_MULTI_SELECT_RECALL, EnhanceRisk.HIGH, ProcessScope.MAIN,
+				MultiSelectRecallHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE,
+				QQEnhanceProfile.ID_ANTI_REVOKE, EnhanceRisk.HIGH, ProcessScope.ALL,
+				AntiRevokeHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC,
+				QQEnhanceProfile.ID_FLASH_PIC, EnhanceRisk.HIGH, ProcessScope.MAIN,
+				FlashPicHook::install);
 		return out;
 	}
 

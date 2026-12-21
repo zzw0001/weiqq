@@ -362,6 +362,32 @@ final class QQKernelBridge {
 		}
 	}
 
+	interface RecallCallback {
+		void onResult(int code);
+	}
+
+	boolean recallMessage(@Nullable ContactInfo contact, long msgId, @Nullable RecallCallback callback) {
+		Resolved r = resolved();
+		if (r == null || contact == null || msgId <= 0) return false;
+		Object service = msgService(r);
+		if (service == null) return false;
+		try {
+			final Object proxy = callback == null ? null : Proxy.newProxyInstance(loader,
+					new Class<?>[]{r.operateCallbackClass}, (p, method, args) -> {
+						if ("onResult".equals(method.getName()) && args != null && args.length >= 1
+								&& args[0] instanceof Number) {
+							callback.onResult(((Number) args[0]).intValue());
+						}
+						return defaultReturnValue(method);
+					});
+			r.recallMsg.invoke(service, contact.contact, msgId, proxy);
+			return true;
+		} catch (Throwable failure) {
+			Log.w(TAG, "recall_failed type=" + failure.getClass().getSimpleName());
+			return false;
+		}
+	}
+
 	void cancelImageDownload(@Nullable Object request) {
 		if (request == null) return;
 		Resolved r = resolved();
@@ -431,6 +457,7 @@ final class QQKernelBridge {
 		final Class<?> msgRecordClass;
 		final Class<?> msgElementClass;
 		final Class<?> msgOperateCallbackClass;
+		final Class<?> operateCallbackClass;
 		final Class<?> picElementClass;
 		final Class<?> richReqClass;
 		final Class<?> pathInfoClass;
@@ -441,6 +468,7 @@ final class QQKernelBridge {
 		final Method getRichMediaElement;
 		final Method cancelGetRichMediaElement;
 		final Method assembleRichMediaFilePath;
+		final Method recallMsg;
 
 		final java.lang.reflect.Constructor<?> contactCtor;
 		final java.lang.reflect.Constructor<?> richReqCtor;
@@ -470,6 +498,7 @@ final class QQKernelBridge {
 			msgRecordClass = load(profile.msgRecordClass);
 			msgElementClass = load(profile.msgElementClass);
 			msgOperateCallbackClass = load(profile.msgOperateCallbackClass);
+			operateCallbackClass = load(profile.operateCallbackClass);
 			picElementClass = load(profile.picElementClass);
 			richReqClass = load(profile.richMediaElementGetReqClass);
 			pathInfoClass = load(profile.richMediaFilePathInfoClass);
@@ -489,6 +518,8 @@ final class QQKernelBridge {
 			requireMethod(kernelMsgInterface, profile.getRichMediaElement, richReqClass);
 			requireMethod(kernelMsgInterface, profile.cancelGetRichMediaElement, richReqClass);
 			requireMethod(kernelMsgInterface, profile.assembleRichMediaFilePath, pathInfoClass);
+			requireMethod(kernelMsgInterface, profile.recallMsg, contactClass, long.class,
+					operateCallbackClass);
 			requireMethod(kernelServiceInterface, profile.kernelGetMsgService);
 
 			getMsgsByMsgId = kernelMsgInterface.getMethod(profile.getMsgsByMsgId, contactClass,
@@ -498,6 +529,8 @@ final class QQKernelBridge {
 			getRichMediaElement = kernelMsgInterface.getMethod(profile.getRichMediaElement, richReqClass);
 			cancelGetRichMediaElement = kernelMsgInterface.getMethod(profile.cancelGetRichMediaElement, richReqClass);
 			assembleRichMediaFilePath = kernelMsgInterface.getMethod(profile.assembleRichMediaFilePath, pathInfoClass);
+			recallMsg = kernelMsgInterface.getMethod(profile.recallMsg, contactClass, long.class,
+					operateCallbackClass);
 
 			contactChatType = field(contactClass, profile.contactChatType);
 			contactPeerUid = field(contactClass, profile.contactPeerUid);

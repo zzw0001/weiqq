@@ -490,6 +490,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 		}
 		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure) }
 		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure) }
+		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure) }
 		item {
 			Text(
 				text = "扩展功能仅对已适配的 QQ 版本生效；每个 Hook 独立捕获异常并自动回退原生行为。修改配置后需重启 QQ。",
@@ -527,7 +528,8 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						"第三批已完成：屏蔽热更新、跳过扫码等待、解除扫码限制",
 						"第四批已完成：自动勾选原图、下载重定向",
 						"第五批已完成：聊天语音自动转文本（仅聊天内，不写回消息/数据库）",
-						"后续批次：防撤回/多选撤回/闪照破解、崩溃提示",
+						"第六批已完成：消息多选撤回、防撤回、闪照破解（均为高风险，默认关闭）",
+						"后续批次：模块 Hook 异常记录入口与 QQ 崩溃日志上报拦截（崩溃提示）",
 						"高风险功能默认关闭并提供明确风险提示",
 					)
 					notes.forEach { note ->
@@ -718,6 +720,12 @@ private val QQ_SYSTEM_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE, "屏蔽热更新", "阻止 QQ 拉取/应用 RFix 热补丁，并清除已暂存的补丁配置", Icons.Default.Refresh),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT, "跳过扫码等待", "扫码登录确认时跳过倒计时等待", Icons.Default.CheckCircle),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK, "解除扫码限制", "移除相册扫码登录的风险检查限制", Icons.Default.Lock, highRisk = true),
+)
+
+private val QQ_HIGH_RISK_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL, "消息多选撤回", "多选消息后一键撤回所选消息；可能受账号权限或服务端限制", Icons.Default.Lock, highRisk = true),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE, "消息防撤回", "拦截对方的撤回推送，保留本地原消息不消失", Icons.Default.Warning, highRisk = true),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC, "闪照破解", "将收到的闪照按普通图片显示，不再阅后即焚", Icons.Default.Favorite, highRisk = true),
 )
 
 private val QQ_SLIM_SIDEBAR_OPTIONS = listOf(

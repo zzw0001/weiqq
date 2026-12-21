@@ -30,6 +30,9 @@ final class QQEnhanceProfile {
 	static final String ID_AUTO_ORIGINAL = "auto_original_image";
 	static final String ID_DOWNLOAD_REDIRECT = "download_redirect";
 	static final String ID_CHAT_VOICE_TO_TEXT = "chat_voice_to_text";
+	static final String ID_MULTI_SELECT_RECALL = "multi_select_recall";
+	static final String ID_ANTI_REVOKE = "anti_revoke";
+	static final String ID_FLASH_PIC = "flash_pic";
 
 	static final String TARGET_CONVERSATION_TITLE_BUTTON =
 			"com.tencent.mobileqq.util.conversationtitlebutton.a";
@@ -90,6 +93,19 @@ final class QQEnhanceProfile {
 	// Chat voice message auto transcription anchor, verified on 9.2.70.
 	static final String TARGET_AIO_PTT_CONTENT_COMPONENT =
 			"com.tencent.mobileqq.aio.msglist.holder.component.ptt.AIOPttContentComponent";
+
+	// High-risk message actions, verified on 9.2.70.
+	static final String TARGET_AIO_MSG_ITEM = "com.tencent.mobileqq.aio.msg.AIOMsgItem";
+	static final String TARGET_MSG_RECORD = "com.tencent.qqnt.kernel.nativeinterface.MsgRecord";
+	static final int MSG_RECORD_FLASH_PIC_BIT = 8192;
+	static final String TARGET_WRAPPER_SESSION_PROXY =
+			"com.tencent.qqnt.kernel.nativeinterface.IQQNTWrapperSession$CppProxy";
+	static final String TARGET_MULTI_SELECT_BAR_VB =
+			"com.tencent.mobileqq.aio.input.multiselect.MultiSelectBarVB";
+	static final String TARGET_MULTI_SELECT_HELPER =
+			"com.tencent.mobileqq.aio.msglist.holder.component.multifoward.b";
+	static final String TARGET_AIO_CONTEXT = "com.tencent.aio.api.runtime.a";
+	static final String TARGET_MOBILE_QQ = "mqq.app.MobileQQ";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

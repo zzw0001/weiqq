@@ -51,6 +51,9 @@ final class QQMediaProfile {
 	final String getRichMediaElement = "getRichMediaElement";
 	final String cancelGetRichMediaElement = "cancelGetRichMediaElement";
 	final String assembleRichMediaFilePath = "assembleMobileQQRichMediaFilePath";
+	final String recallMsg = "recallMsg";
+	final String operateCallbackClass =
+			"com.tencent.qqnt.kernel.nativeinterface.IOperateCallback";
 
 	final String contactChatType = "chatType";
 	final String contactPeerUid = "peerUid";
