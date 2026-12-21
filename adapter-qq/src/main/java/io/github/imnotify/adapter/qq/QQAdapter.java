@@ -4,6 +4,7 @@ import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.os.Bundle;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -19,11 +20,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.imnotify.core.adapter.AdapterContext;
 import io.github.imnotify.core.adapter.AdapterDescriptor;
+import io.github.imnotify.core.adapter.BuildId;
+import io.github.imnotify.core.adapter.Capability;
+import io.github.imnotify.core.adapter.Feature;
 import io.github.imnotify.core.adapter.ImAdapter;
 import io.github.imnotify.core.adapter.VersionSupport;
 import io.github.imnotify.core.config.ModuleSettings;
 import io.github.imnotify.core.media.ImageLoadCoordinator;
 import io.github.imnotify.core.media.ImagePreviewProvider;
+import io.github.imnotify.core.notify.ConversationExtractor;
 import io.github.imnotify.core.notify.EnhancementRequest;
 import io.github.imnotify.core.notify.EnhancementResult;
 import io.github.imnotify.core.notify.GenericNotificationEnhancer;
@@ -33,11 +38,13 @@ import io.github.imnotify.core.reply.DirectReplyHandler;
 import io.github.imnotify.core.reply.RemoteInputReplyProxy;
 
 /**
- * QQ integration skeleton.
+ * QQ integration.
  *
- * <p>Phase 1 installs only standard-API hooks (Application.onCreate + NotificationManager.notify)
- * and delegates to the shared GenericNotificationEnhancer. It contains no QQ internal class
- * names; QQ-specific reply/media/read hooks stay in QQVersionRegistry TODOs until verified.
+ * <p>Standard path: Application.onCreate + NotificationManager.notify + GenericNotificationEnhancer.
+ * QQ 9.2.70 (13350) additionally enables internal text direct reply: target metadata
+ * (peerUid/chatType) is captured from QQ's notification pipeline and dispatch uses
+ * IMsgSendHelper.sendText(peerUid, chatType, content). Internal hooks are gated by the exact
+ * version registry entry; unknown builds stay on the generic fallback only.
  */
 public final class QQAdapter implements ImAdapter {
 	public static final String ADAPTER_ID = QQVersionSupport.ADAPTER_ID;
@@ -49,6 +56,7 @@ public final class QQAdapter implements ImAdapter {
 	private final QQVersionSupport versionSupport = new QQVersionSupport();
 	private final AtomicBoolean installed = new AtomicBoolean();
 	private final AtomicBoolean secondaryInstalled = new AtomicBoolean();
+	private final AtomicBoolean targetHooksInstalled = new AtomicBoolean();
 	private volatile AdapterContext adapterContext;
 	private volatile NotificationEnhancer enhancer;
 	private volatile RemoteInputReplyProxy replyProxy;
@@ -78,7 +86,12 @@ public final class QQAdapter implements ImAdapter {
 						Context appContext = app.getApplicationContext();
 						if (appContext == null || context.appContext() != null) return;
 						context.attachAppContext(appContext);
-						installNotifyHook(context, appContext, context.processName);
+						boolean directReplySupported = false;
+						try {
+							final BuildId build = BuildId.of(appContext, QQ_PACKAGE);
+							directReplySupported = versionSupport.capability(Feature.DIRECT_REPLY, build) == Capability.EXACT;
+						} catch (Throwable ignored) {}
+						installNotifyHook(context, appContext, context.processName, directReplySupported);
 					} catch (Throwable failure) {
 						XposedBridge.rethrowFrameworkError(failure);
 						Log.w(TAG, "QQ setup failed type=" + failure.getClass().getSimpleName());
@@ -146,14 +159,147 @@ public final class QQAdapter implements ImAdapter {
 		}
 	}
 
-	private void installNotifyHook(AdapterContext context, Context appContext, String processName) {
+	/**
+	 * Pre-notify hooks that correlate QQ's NT conversation metadata with the notification id/tag:
+	 * - MsgNotificationElementBuilder / NotificationElementBuilder constructors and
+	 *   NotificationFacade.G/H carry MsgNotifyItem / RecentContactInfo (peerUid, chatType, peerUin);
+	 * - QQNotificationManager.notify/notifyUseTag carry the notifyId/fromUin/uinType bundle.
+	 * No message content is recorded.
+	 */
+	private void installTargetHooks(AdapterContext context) {
+		final ClassLoader loader = context.classLoader;
+		try {
+			final Class<?> qnm = Class.forName("com.tencent.commonsdk.util.notification.QQNotificationManager", false, loader);
+			final Method notify = qnm.getDeclaredMethod("notify", String.class, Notification.class, Bundle.class);
+			notify.setAccessible(true);
+			XposedBridge.hookMethod(notify, new XC_MethodHook() {
+				@Override protected void beforeHookedMethod(MethodHookParam param) {
+					try {
+						final Bundle bundle = param.args.length > 2 && param.args[2] instanceof Bundle ? (Bundle) param.args[2] : null;
+						if (bundle == null) return;
+						final Notification n = param.args[1] instanceof Notification ? (Notification) param.args[1] : null;
+						QQNotificationTargetStore.bindNotification(null,
+								bundle.getInt("param_notifyid", -1),
+								bundle.getString("param_fromuin", ""),
+								bundle.getInt("param_uinType", -1),
+								n == null ? null : n.getChannelId());
+					} catch (Throwable failure) {
+						Log.w(TAG, "qq target bind (notify) failed type=" + failure.getClass().getSimpleName());
+					}
+				}
+			});
+			final Method notifyUseTag = qnm.getDeclaredMethod("notifyUseTag", String.class, String.class, Notification.class, Bundle.class);
+			notifyUseTag.setAccessible(true);
+			XposedBridge.hookMethod(notifyUseTag, new XC_MethodHook() {
+				@Override protected void beforeHookedMethod(MethodHookParam param) {
+					try {
+						final Bundle bundle = param.args.length > 3 && param.args[3] instanceof Bundle ? (Bundle) param.args[3] : null;
+						if (bundle == null) return;
+						final String tag = param.args[1] instanceof String ? (String) param.args[1] : null;
+						final Notification n = param.args[2] instanceof Notification ? (Notification) param.args[2] : null;
+						QQNotificationTargetStore.bindNotification(tag,
+								bundle.getInt("param_notifyid", -1),
+								bundle.getString("param_fromuin", ""),
+								bundle.getInt("param_uinType", -1),
+								n == null ? null : n.getChannelId());
+					} catch (Throwable failure) {
+						Log.w(TAG, "qq target bind (notifyUseTag) failed type=" + failure.getClass().getSimpleName());
+					}
+				}
+			});
+			Log.i(TAG, "qq_target_hooks installed=QQNotificationManager");
+		} catch (Throwable failure) {
+			Log.w(TAG, "qq_target_hooks QQNotificationManager unavailable type=" + failure.getClass().getSimpleName());
+		}
+		try {
+			final Class<?> facade = Class.forName("com.tencent.qqnt.notification.NotificationFacade", false, loader);
+			for (Method method : facade.getDeclaredMethods()) {
+				final String name = method.getName();
+				final Class<?>[] params = method.getParameterTypes();
+				final boolean isG = "G".equals(name) && params.length == 3
+						&& params[1].getName().equals("com.tencent.qqnt.kernel.nativeinterface.MsgNotifyItem")
+						&& params[2] == boolean.class;
+				final boolean isH = "H".equals(name) && params.length == 4
+						&& params[1].getName().equals("com.tencent.qqnt.kernel.nativeinterface.RecentContactInfo");
+				if (!isG && !isH) continue;
+				method.setAccessible(true);
+				XposedBridge.hookMethod(method, new XC_MethodHook() {
+					@Override protected void beforeHookedMethod(MethodHookParam param) {
+						if (param.args.length < 2) return;
+						if (isG) QQNotificationTargetStore.recordMsgNotifyItem(param.args[1]);
+						else QQNotificationTargetStore.recordRecentContact(param.args[1]);
+					}
+				});
+			}
+			Log.i(TAG, "qq_target_hooks installed=NotificationFacade.G/H");
+		} catch (Throwable failure) {
+			Log.w(TAG, "qq_target_hooks NotificationFacade unavailable type=" + failure.getClass().getSimpleName());
+		}
+		try {
+			final Class<?> msgBuilder = Class.forName("com.tencent.qqnt.notification.struct.MsgNotificationElementBuilder", false, loader);
+			XposedBridge.hookAllConstructors(msgBuilder, new XC_MethodHook() {
+				@Override protected void beforeHookedMethod(MethodHookParam param) {
+					if (param.args == null) return;
+					for (Object arg : param.args) {
+						if (arg != null && arg.getClass().getName().equals("com.tencent.qqnt.kernel.nativeinterface.MsgNotifyItem")) {
+							QQNotificationTargetStore.recordMsgNotifyItem(arg);
+							return;
+						}
+					}
+				}
+			});
+			Log.i(TAG, "qq_target_hooks installed=MsgNotificationElementBuilder.<init>");
+		} catch (Throwable failure) {
+			Log.w(TAG, "qq_target_hooks MsgNotificationElementBuilder unavailable type=" + failure.getClass().getSimpleName());
+		}
+		try {
+			final Class<?> notifBuilder = Class.forName("com.tencent.qqnt.notification.struct.NotificationElementBuilder", false, loader);
+			XposedBridge.hookAllConstructors(notifBuilder, new XC_MethodHook() {
+				@Override protected void beforeHookedMethod(MethodHookParam param) {
+					if (param.args == null) return;
+					for (Object arg : param.args) {
+						if (arg != null && arg.getClass().getName().equals("com.tencent.qqnt.kernel.nativeinterface.RecentContactInfo")) {
+							QQNotificationTargetStore.recordRecentContact(arg);
+							return;
+						}
+					}
+				}
+			});
+			Log.i(TAG, "qq_target_hooks installed=NotificationElementBuilder.<init>");
+		} catch (Throwable failure) {
+			Log.w(TAG, "qq_target_hooks NotificationElementBuilder unavailable type=" + failure.getClass().getSimpleName());
+		}
+	}
+
+	private static String callerFrames() {
+		final StringBuilder out = new StringBuilder();
+		int count = 0;
+		for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+			final String cls = frame.getClassName();
+			if (cls.equals(QQAdapter.class.getName()) || cls.equals(Thread.class.getName())) continue;
+			if (!cls.startsWith("com.tencent") && !cls.startsWith("android.app.NotificationManager")) continue;
+			if (count++ > 0) out.append(" <- ");
+			out.append(cls).append('.').append(frame.getMethodName());
+			if (count >= 12) break;
+		}
+		return out.toString();
+	}
+
+	private void installNotifyHook(AdapterContext context, Context appContext, String processName,
+			boolean directReplySupported) {
 		final DirectReplyHandler replyHandler = new QQDirectReplyHandler(context);
 		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID, null);
 		final ImagePreviewProvider imageProvider = new QQImagePreviewProvider(context);
 		final ImageLoadCoordinator coordinator = new ImageLoadCoordinator(imageProvider);
-		// The generic path only dispatches through DirectReplyHandler; this callback is not used.
-		final StandardConversationExtractor extractor = new StandardConversationExtractor(
-				ADAPTER_ID, "我", (conversationId, text, completion) -> completion.onResult(false, "unused"), true);
+		final ConversationExtractor extractor;
+		if (directReplySupported) {
+			if (targetHooksInstalled.compareAndSet(false, true)) installTargetHooks(context);
+			extractor = new QQConversationExtractor();
+		} else {
+			extractor = new StandardConversationExtractor(
+					ADAPTER_ID, "我", (conversationId, text, completion) -> completion.onResult(false, "unused"), true);
+		}
+		if (BuildConfig.DEBUG) Log.i(TAG, "capability direct_reply=" + (directReplySupported ? "exact" : "generic"));
 		final NotificationEnhancer generic = new GenericNotificationEnhancer(
 				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator);
 		this.enhancer = generic;
@@ -172,6 +318,7 @@ public final class QQAdapter implements ImAdapter {
 						final int id = (int) param.args[1];
 						if (BuildConfig.DEBUG) {
 							Log.i(TAG + ".Probe", QQSignalProbe.describe(n, processName, tag, id));
+							Log.i(TAG + ".Probe", "caller=" + callerFrames());
 						}
 						EnhancementResult result = generic.enhance(new EnhancementRequest(
 								appContext, (NotificationManager) param.thisObject, tag, id, n, context.preferences));

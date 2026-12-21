@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,18 +14,25 @@ import io.github.imnotify.core.adapter.Feature;
 import io.github.imnotify.core.adapter.VersionRange;
 
 /**
- * QQ exact-version registry. Deliberately EMPTY in phase 1: no QQ obfuscated class name or
- * method signature has been verified on a real APK yet. Every future entry must carry
- * versionName + versionCode + full runtime signature validation before it is added here.
+ * QQ exact-version registry. Only APK-verified versionName + versionCode entries are registered.
+ * QQ 9.2.70 (13350): verified notification structure + internal text reply through
+ * IMsgSendHelper.sendText(peerUid, chatType, content) via the notification target captured from
+ * MsgNotifyItem / RecentContactInfo.
  *
- * TODO(QQ): confirm with JADX + real device and register exact entries for:
- *  - reply receiver / RemoteInput result key / native reply PendingIntent route
- *  - message identity (server id, talker, sender) source
- *  - thumbnail path producer and normal compressed image downloader (never original)
- *  - optional read/recall/voice hooks
+ * TODO(QQ): image preview / normal compressed image (thumbnail + cache/download entry) still need
+ * a verified profile before being added here; read/recall/voice hooks are out of scope for now.
  */
 public final class QQVersionRegistry {
 	private static final Map<String, List<VersionRange>> RANGES = new LinkedHashMap<>();
+
+	static {
+		final EnumSet<Feature> replyFeatures = EnumSet.of(
+				Feature.NOTIFICATION_ENHANCEMENT,
+				Feature.DIRECT_REPLY,
+				Feature.QUICK_REPLY);
+		RANGES.put("9.2.70/13350", Collections.singletonList(new VersionRange(
+				"QQ 9.2.70 notification reply", "9.2.70", 13350L, 13350L, replyFeatures)));
+	}
 
 	private QQVersionRegistry() {}
 
