@@ -85,12 +85,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import io.github.imnotify.adapter.qq.QQVersionSupport
+import io.github.imnotify.app.R
 import io.github.imnotify.app.SettingsRepository
 import io.github.imnotify.app.ui.theme.HyperTheme
 import io.github.imnotify.app.ui.theme.ImNotifyTheme
@@ -247,7 +249,7 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit,
 	val moduleEnabled = settings.bool(ModuleSettings.KEY_MODULE_ENABLED)
 	val wxEnabled = settings.bool(ModuleSettings.KEY_ENABLED)
 	val qqEnabled = settings.bool(ModuleSettings.KEY_QQ_ENABLED)
-	HyperPage("IM 通知增强", "模块总览与外观") {
+	HyperPage("WQ", "模块总览与外观") {
 		item {
 			HyperCard {
 				Row(
@@ -725,6 +727,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 @Composable
 private fun AboutScreen() {
 	val c = HyperTheme.colors
+	val context = LocalContext.current
 	HyperPage("关于", "版本信息与开源声明") {
 		item {
 			HyperCard(contentPadding = PaddingValues(16.dp)) {
@@ -736,9 +739,9 @@ private fun AboutScreen() {
 					)
 					Spacer(Modifier.width(14.dp))
 					Column(Modifier.weight(1f)) {
-						Text("IM 通知增强", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+						Text("WQ", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
 						Spacer(Modifier.height(2.dp))
-						Text("版本 0.1.0（第一阶段重构）", color = c.textSecondary, fontSize = 12.sp)
+						Text("版本 0.1.0", color = c.textSecondary, fontSize = 12.sp)
 					}
 				}
 				Spacer(Modifier.height(12.dp))
@@ -748,6 +751,58 @@ private fun AboutScreen() {
 					fontSize = 13.sp,
 					lineHeight = 19.sp,
 				)
+			}
+		}
+		item {
+			HyperCard {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clickable { openProjectPage(context) }
+						.padding(horizontal = 16.dp, vertical = 13.dp),
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Box(
+						modifier = Modifier
+							.size(38.dp)
+							.clip(RoundedCornerShape(12.dp))
+							.background(c.accentSoft),
+						contentAlignment = Alignment.Center,
+					) {
+						Icon(
+							painter = painterResource(R.drawable.ic_github),
+							contentDescription = "GitHub",
+							tint = c.accent,
+							modifier = Modifier.size(22.dp),
+						)
+					}
+					Spacer(Modifier.width(12.dp))
+					Column(Modifier.weight(1f)) {
+						Text(
+							text = "GitHub",
+							color = c.textPrimary,
+							fontSize = 15.sp,
+							fontWeight = FontWeight.Medium,
+							lineHeight = 20.sp,
+						)
+						Spacer(Modifier.height(2.dp))
+						Text(
+							text = "github.com/zzw0001/weiqq",
+							color = c.textSecondary,
+							fontSize = 12.sp,
+							lineHeight = 16.sp,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis,
+						)
+					}
+					Spacer(Modifier.width(4.dp))
+					Icon(
+						Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						contentDescription = null,
+						tint = c.textSecondary.copy(alpha = 0.65f),
+						modifier = Modifier.size(20.dp),
+					)
+				}
 			}
 		}
 		item {
@@ -764,6 +819,18 @@ private fun AboutScreen() {
 				}
 			}
 		}
+	}
+}
+
+private const val PROJECT_GITHUB_URL = "https://github.com/zzw0001/weiqq"
+
+private fun openProjectPage(context: Context) {
+	try {
+		val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PROJECT_GITHUB_URL))
+			.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+		context.startActivity(intent)
+	} catch (_: Throwable) {
+		Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
 	}
 }
 

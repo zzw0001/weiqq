@@ -31,7 +31,7 @@ import io.github.imnotify.core.enhance.PluginContext;
 
 /**
  * Shows a centered gray local notice below a message whose incoming recall was blocked by
- * AntiRevokeHook, e.g.  "ZwZ" 尝试撤回上一条信息[已阻止].
+ * AntiRevokeHook, e.g.  "昵称" 尝试撤回上一条信息[已阻止].
  * Verified on QQ 9.2.70/13350:
  * - AIOBubbleMsgItemVB.handleUIState(MviUIState) binds each message row; G1() returns the current
  *   AIOMsgItem (P(AIOMsgItem) is also observed for animation passes);

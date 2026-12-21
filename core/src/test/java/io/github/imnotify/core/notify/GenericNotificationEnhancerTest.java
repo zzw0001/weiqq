@@ -33,13 +33,13 @@ public class GenericNotificationEnhancerTest {
 		final Notification original = new NotificationCompat.Builder(context, "chat")
 				.setSmallIcon(android.R.drawable.sym_action_chat)
 				.setLargeIcon(avatar)
-				.setContentTitle("ZwZ")
+				.setContentTitle("Alice")
 				.setContentText("你好")
 				.build();
 		final ConversationExtractor extractor = request -> new ConversationSnapshot(
-				"qq", "qq|1|peer", "ZwZ", false, Sender.self("我"),
+				"qq", "qq|1|peer", "Alice", false, Sender.self("我"),
 				Collections.singletonList(new NormalizedMessage("qq|1|peer", "m1",
-						new Sender("peer", "ZwZ", false), "你好", 1000L,
+						new Sender("peer", "Alice", false), "你好", 1000L,
 						NormalizedMessage.Kind.TEXT, null, true, false)),
 				null, null, false);
 		final GenericNotificationEnhancer enhancer = new GenericNotificationEnhancer(
@@ -66,13 +66,13 @@ public class GenericNotificationEnhancerTest {
 		final Notification original = new NotificationCompat.Builder(context, "chat")
 				.setSmallIcon(android.R.drawable.sym_action_chat)
 				.setLargeIcon(placeholder)
-				.setContentTitle("ZwZ")
+				.setContentTitle("Alice")
 				.setContentText("你好")
 				.build();
 		final ConversationExtractor extractor = request -> new ConversationSnapshot(
-				"qq", "qq|1|peer", "ZwZ", false, Sender.self("我"),
+				"qq", "qq|1|peer", "Alice", false, Sender.self("我"),
 				Collections.singletonList(new NormalizedMessage("qq|1|peer", "m1",
-						new Sender("peer", "ZwZ", false), "你好", 1000L,
+						new Sender("peer", "Alice", false), "你好", 1000L,
 						NormalizedMessage.Kind.TEXT, null, true, false)),
 				null, null, false);
 		final boolean[] providerCalled = {false};
