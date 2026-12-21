@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import io.github.imnotify.core.config.ModuleSettings
+import io.github.imnotify.core.enhance.HookFailure
+import io.github.imnotify.core.enhance.HookFailureStore
 import io.github.libxposed.service.XposedService
 
 /**
@@ -14,6 +16,7 @@ class RemotePreferenceBridge(context: Context) : SharedPreferences.OnSharedPrefe
 	val local: SharedPreferences = context
 		.createDeviceProtectedStorageContext()
 		.getSharedPreferences(LOCAL_STORE, Context.MODE_PRIVATE)
+	private val failureStore: HookFailureStore = HookFailureStore.forContext(context)
 
 	@Volatile
 	private var service: XposedService? = null
@@ -36,6 +39,23 @@ class RemotePreferenceBridge(context: Context) : SharedPreferences.OnSharedPrefe
 	@Synchronized
 	fun unbind(dead: XposedService) {
 		if (service === dead) service = null
+	}
+
+	fun hookFailures(): List<HookFailure> {
+		return try {
+			failureStore.read()
+		} catch (failure: RuntimeException) {
+			Log.e(TAG, "Unable to read hook failure records", failure)
+			emptyList()
+		}
+	}
+
+	fun clearHookFailures() {
+		try {
+			failureStore.clear()
+		} catch (failure: RuntimeException) {
+			Log.e(TAG, "Unable to clear hook failure records", failure)
+		}
 	}
 
 	override fun onSharedPreferenceChanged(preferences: SharedPreferences, key: String?) {

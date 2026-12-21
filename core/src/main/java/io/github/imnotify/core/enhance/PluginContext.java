@@ -35,12 +35,13 @@ public final class PluginContext {
 
 	@Nullable public Context appContext() { return adapter.appContext(); }
 
-	/** Lazy failure log shared by this plugin context; safe to call from any injected thread. */
 	@NonNull public HookFailureStore failures() {
 		HookFailureStore current = failures;
 		if (current != null) return current;
 		synchronized (this) {
-			if (failures == null) failures = HookFailureStore.forContext(appContext());
+			if (failures == null) {
+				failures = HookFailureStore.forInjectedContext(appContext());
+			}
 			return failures;
 		}
 	}

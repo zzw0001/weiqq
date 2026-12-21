@@ -1,7 +1,10 @@
 package io.github.imnotify.core.enhance;
 
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,15 +22,31 @@ import java.util.List;
 public final class HookFailureStore {
 	public static final String PREFERENCES_NAME = "imnotify_hook_failures";
 	public static final int MAX_RECORDS = 30;
+	public static final String PROVIDER_AUTHORITY = "io.github.imnotify.hookfailures";
+	public static final String PROVIDER_URI = "content://" + PROVIDER_AUTHORITY;
+	public static final String METHOD_RECORD = "record";
+	public static final String EXTRA_PLUGIN_ID = "plugin_id";
+	public static final String EXTRA_HOOK = "hook";
+	public static final String EXTRA_ERROR_TYPE = "error_type";
+	public static final String EXTRA_FRAME = "frame";
 	private static final String KEY_RECORDS = "records";
 	private static final int MAX_FIELD_LENGTH = 180;
 	private static final String FIELD_SEPARATOR = "\t";
 
 	@Nullable private final SharedPreferences preferences;
+	@Nullable private final ContentResolver providerResolver;
+	@Nullable private final Uri providerUri;
 	private final List<HookFailure> memory = new ArrayList<>();
 
 	public HookFailureStore(@Nullable SharedPreferences preferences) {
+		this(preferences, null, null);
+	}
+
+	private HookFailureStore(@Nullable SharedPreferences preferences,
+			@Nullable ContentResolver providerResolver, @Nullable Uri providerUri) {
 		this.preferences = preferences;
+		this.providerResolver = providerResolver;
+		this.providerUri = providerUri;
 	}
 
 	@NonNull public static HookFailureStore forContext(@Nullable Context context) {
@@ -42,6 +61,25 @@ public final class HookFailureStore {
 		}
 	}
 
+	/**
+	 * Store used inside injected host processes: metadata is forwarded to the module app's
+	 * exported provider (which owns the local record file), with the host-local preferences kept
+	 * as a fallback when the provider is temporarily unavailable.
+	 */
+	@NonNull public static HookFailureStore forInjectedContext(@Nullable Context context) {
+		if (context == null) return new HookFailureStore(null);
+		try {
+			final Context app = context.getApplicationContext();
+			final Context target = app != null ? app : context;
+			final SharedPreferences fallback =
+					target.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
+			return new HookFailureStore(fallback, target.getContentResolver(),
+					Uri.parse(PROVIDER_URI));
+		} catch (Throwable ignored) {
+			return new HookFailureStore(null);
+		}
+	}
+
 	/** Records a hook exception, coalescing identical failures and trimming to the newest records. */
 	public synchronized void record(@NonNull String pluginId, @NonNull String hook,
 			@NonNull Throwable failure) {
@@ -49,8 +87,36 @@ public final class HookFailureStore {
 		final String safeHook = token(hook, "hook");
 		final String errorType = token(failure.getClass().getName(), "Throwable");
 		final String frame = topFrame(failure);
-		final long now = System.currentTimeMillis();
+		if (sendToProvider(safePlugin, safeHook, errorType, frame)) return;
+		recordInternal(safePlugin, safeHook, errorType, frame, System.currentTimeMillis());
+	}
 
+	/** Appends already-captured metadata; used by the module app provider after sanitizing again. */
+	public synchronized void recordSanitized(@Nullable String pluginId, @Nullable String hook,
+			@Nullable String errorType, @Nullable String frame) {
+		recordInternal(token(pluginId, "unknown"), token(hook, "hook"),
+				token(errorType, "Throwable"), token(frame, "unknown"),
+				System.currentTimeMillis());
+	}
+
+	private boolean sendToProvider(@NonNull String pluginId, @NonNull String hook,
+			@NonNull String errorType, @NonNull String frame) {
+		if (providerResolver == null || providerUri == null) return false;
+		try {
+			final Bundle extras = new Bundle();
+			extras.putString(EXTRA_PLUGIN_ID, pluginId);
+			extras.putString(EXTRA_HOOK, hook);
+			extras.putString(EXTRA_ERROR_TYPE, errorType);
+			extras.putString(EXTRA_FRAME, frame);
+			final Bundle result = providerResolver.call(providerUri, METHOD_RECORD, null, extras);
+			return result != null;
+		} catch (Throwable failure) {
+			return false;
+		}
+	}
+
+	private void recordInternal(@NonNull String safePlugin, @NonNull String safeHook,
+			@NonNull String errorType, @NonNull String frame, long now) {
 		final List<HookFailure> records = load();
 		HookFailure merged = null;
 		for (int i = 0; i < records.size(); i++) {

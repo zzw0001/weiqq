@@ -77,6 +77,17 @@ public class ModuleSettingsTest {
 		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC));
 	}
 
+	@Test public void schema24AddsCrashReportSwitchDefaultOffAndPreservesStoredChoices() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 23);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC));
+		assertEquals(Boolean.FALSE,
+				migrated.get(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT));
+		assertEquals(Boolean.FALSE,
+				ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT));
+	}
+
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
 		Map<String, Boolean> local = new LinkedHashMap<>();
 		local.put(ModuleSettings.KEY_ENABLED, false);

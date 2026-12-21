@@ -58,6 +58,9 @@ final class QQEnhanceCatalog {
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC,
 				QQEnhanceProfile.ID_FLASH_PIC, EnhanceRisk.HIGH, ProcessScope.MAIN,
 				FlashPicHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT,
+				QQEnhanceProfile.ID_DISABLE_CRASH_REPORT, EnhanceRisk.MEDIUM, ProcessScope.ALL,
+				DisableCrashReportHook::install);
 		return out;
 	}
 

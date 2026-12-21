@@ -50,7 +50,8 @@ public final class QQVersionRegistry {
 						QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT,
 						QQEnhanceProfile.ID_MULTI_SELECT_RECALL,
 						QQEnhanceProfile.ID_ANTI_REVOKE,
-						QQEnhanceProfile.ID_FLASH_PIC))));
+						QQEnhanceProfile.ID_FLASH_PIC,
+						QQEnhanceProfile.ID_DISABLE_CRASH_REPORT))));
 	}
 
 	private QQVersionRegistry() {}

@@ -21,7 +21,7 @@ import io.github.imnotify.core.enhance.ProcessScope;
 public class QQEnhanceCatalogTest {
 	@Test public void catalogIsConservativeAndRegistryGated() {
 		final List<EnhancePlugin> plugins = QQEnhanceCatalog.plugins();
-		assertEquals(13, plugins.size());
+		assertEquals(14, plugins.size());
 		final Map<String, EnhanceRisk> expectedRisk = new HashMap<>();
 		expectedRisk.put(QQEnhanceProfile.ID_HIDE_QQ_SHOW, EnhanceRisk.LOW);
 		expectedRisk.put(QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION, EnhanceRisk.LOW);
@@ -36,6 +36,7 @@ public class QQEnhanceCatalogTest {
 		expectedRisk.put(QQEnhanceProfile.ID_MULTI_SELECT_RECALL, EnhanceRisk.HIGH);
 		expectedRisk.put(QQEnhanceProfile.ID_ANTI_REVOKE, EnhanceRisk.HIGH);
 		expectedRisk.put(QQEnhanceProfile.ID_FLASH_PIC, EnhanceRisk.HIGH);
+		expectedRisk.put(QQEnhanceProfile.ID_DISABLE_CRASH_REPORT, EnhanceRisk.MEDIUM);
 		final Map<String, ProcessScope> expectedScope = new HashMap<>();
 		expectedScope.put(QQEnhanceProfile.ID_HIDE_QQ_SHOW, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION, ProcessScope.MAIN);
@@ -50,6 +51,7 @@ public class QQEnhanceCatalogTest {
 		expectedScope.put(QQEnhanceProfile.ID_MULTI_SELECT_RECALL, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_ANTI_REVOKE, ProcessScope.ALL);
 		expectedScope.put(QQEnhanceProfile.ID_FLASH_PIC, ProcessScope.MAIN);
+		expectedScope.put(QQEnhanceProfile.ID_DISABLE_CRASH_REPORT, ProcessScope.ALL);
 
 		final Set<String> keys = new HashSet<>();
 		final Set<String> ids = new HashSet<>();

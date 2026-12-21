@@ -18,13 +18,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -84,6 +87,9 @@ import io.github.imnotify.core.adapter.SupportReport
 import io.github.imnotify.core.config.ModuleSettings
 import io.github.imnotify.core.media.ImagePolicy
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class Screen(val label: String, val icon: ImageVector) {
@@ -93,7 +99,7 @@ private enum class Screen(val label: String, val icon: ImageVector) {
 	ABOUT("关于", Icons.Default.Info),
 }
 
-private enum class ConfigDialog { SLIM_ME, QQ_SLIM_SIDEBAR, DOWNLOAD_REDIRECT, QQ_DOWNLOAD_REDIRECT }
+private enum class ConfigDialog { SLIM_ME, QQ_SLIM_SIDEBAR, DOWNLOAD_REDIRECT, QQ_DOWNLOAD_REDIRECT, HOOK_FAILURES }
 
 private data class FeatureToggle(
 	val key: String,
@@ -132,7 +138,7 @@ fun ImNotifyApp(settings: SettingsRepository) {
 		BackHandler(enabled = activeDialog == null && screen != Screen.HOME) { screen = Screen.HOME }
 		Box(Modifier.fillMaxSize().background(c.background)) {
 			when (screen) {
-				Screen.HOME -> HomeScreen(settings, onOpen = { screen = it })
+				Screen.HOME -> HomeScreen(settings, onOpen = { screen = it }, onConfigure = { activeDialog = it })
 				Screen.WECHAT -> WeChatScreen(settings, onConfigure = { activeDialog = it })
 				Screen.QQ -> QQScreen(settings, onConfigure = { activeDialog = it })
 				Screen.ABOUT -> AboutScreen()
@@ -150,6 +156,7 @@ fun ImNotifyApp(settings: SettingsRepository) {
 				ConfigDialog.QQ_SLIM_SIDEBAR -> QQSlimSidebarConfigDialog(settings) { activeDialog = null }
 				ConfigDialog.DOWNLOAD_REDIRECT -> DownloadRedirectDialog(settings) { activeDialog = null }
 				ConfigDialog.QQ_DOWNLOAD_REDIRECT -> QQDownloadRedirectDialog(settings) { activeDialog = null }
+				ConfigDialog.HOOK_FAILURES -> HookFailuresDialog(settings) { activeDialog = null }
 				null -> Unit
 			}
 		}
@@ -219,7 +226,8 @@ private fun HyperBottomBar(
 }
 
 @Composable
-private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit) {
+private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit,
+		onConfigure: (ConfigDialog) -> Unit) {
 	val c = HyperTheme.colors
 	val moduleEnabled = settings.bool(ModuleSettings.KEY_MODULE_ENABLED)
 	val wxEnabled = settings.bool(ModuleSettings.KEY_ENABLED)
@@ -277,6 +285,18 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit) {
 						trailingText = if (qqEnabled) "已开启" else "已关闭",
 						trailingActive = qqEnabled,
 						onClick = { onOpen(Screen.QQ) },
+					)
+				}
+			}
+		}
+		item {
+			HyperSection("诊断") {
+				HyperCard {
+					HyperNavRow(
+						title = "Hook 异常记录",
+						subtitle = "查看各注入进程的 Hook 异常捕获与自动回退记录",
+						icon = Icons.Default.Warning,
+						onClick = { onConfigure(ConfigDialog.HOOK_FAILURES) },
 					)
 				}
 			}
@@ -491,6 +511,17 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure) }
 		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure) }
 		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure) }
+		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure) }
+		item {
+			HyperCard {
+				HyperNavRow(
+					title = "Hook 异常记录",
+					subtitle = "查看 Hook 异常捕获与自动回退记录（仅元数据）",
+					icon = Icons.Default.Warning,
+					onClick = { onConfigure(ConfigDialog.HOOK_FAILURES) },
+				)
+			}
+		}
 		item {
 			Text(
 				text = "扩展功能仅对已适配的 QQ 版本生效；每个 Hook 独立捕获异常并自动回退原生行为。修改配置后需重启 QQ。",
@@ -529,7 +560,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						"第四批已完成：自动勾选原图、下载重定向",
 						"第五批已完成：聊天语音自动转文本（仅聊天内，不写回消息/数据库）",
 						"第六批已完成：消息多选撤回、防撤回、闪照破解（均为高风险，默认关闭）",
-						"后续批次：模块 Hook 异常记录入口与 QQ 崩溃日志上报拦截（崩溃提示）",
+						"第七批已完成：Hook 异常记录入口、屏蔽 QQ 崩溃日志上报",
 						"高风险功能默认关闭并提供明确风险提示",
 					)
 					notes.forEach { note ->
@@ -726,6 +757,10 @@ private val QQ_HIGH_RISK_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL, "消息多选撤回", "多选消息后一键撤回所选消息；可能受账号权限或服务端限制", Icons.Default.Lock, highRisk = true),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE, "消息防撤回", "拦截对方的撤回推送，保留本地原消息并标注“阻止撤回”", Icons.Default.Warning, highRisk = true),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC, "闪照破解", "将收到的闪照按普通图片显示并标注“闪照”", Icons.Default.Favorite, highRisk = true),
+)
+
+private val QQ_DIAG_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT, "屏蔽 QQ 崩溃日志上报", "拦截 QQCrashReportManager 的崩溃上报入口，避免日志携带模块信息", Icons.Default.Warning),
 )
 
 private val QQ_SLIM_SIDEBAR_OPTIONS = listOf(
@@ -981,6 +1016,94 @@ private fun QQSlimSidebarConfigDialog(settings: SettingsRepository, onDismiss: (
 			}, Modifier.weight(1.2f))
 		},
 	)
+}
+
+@Composable
+private fun HookFailuresDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
+	val c = HyperTheme.colors
+	var refreshTick by remember { mutableIntStateOf(0) }
+	val records = remember(refreshTick) { settings.bridge.hookFailures() }
+	HyperDialog(
+		title = "Hook 异常记录",
+		onDismiss = onDismiss,
+		content = {
+			Text(
+				"仅记录 Hook 标识、异常类型与栈顶位置，不包含消息正文、文件路径或转写原文；仅保存在本机，最多保留 30 条。",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				lineHeight = 17.sp,
+			)
+			Spacer(Modifier.height(10.dp))
+			Column(
+				Modifier
+					.fillMaxWidth()
+					.heightIn(max = 280.dp)
+					.verticalScroll(rememberScrollState()),
+			) {
+				if (records.isEmpty()) {
+					Text(
+						"暂无 Hook 异常记录",
+						color = c.textSecondary,
+						fontSize = 13.sp,
+						modifier = Modifier.padding(vertical = 8.dp),
+					)
+				} else {
+					records.asReversed().forEachIndexed { index, failure ->
+						if (index > 0) HyperDivider()
+						Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+							Row(
+								modifier = Modifier.fillMaxWidth(),
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								Text(
+									text = "${failure.pluginId} · ${failure.hook}",
+									color = c.textPrimary,
+									fontSize = 13.sp,
+									fontWeight = FontWeight.Medium,
+									maxLines = 2,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.weight(1f),
+								)
+								Spacer(Modifier.width(6.dp))
+								HyperPill(text = "×${failure.count}", tone = c.warning)
+							}
+							Spacer(Modifier.height(3.dp))
+							Text(
+								"${failure.errorType.substringAfterLast('.')} · ${formatHookFailureTime(failure.timestampMillis)}",
+								color = c.textSecondary,
+								fontSize = 11.5.sp,
+							)
+							Spacer(Modifier.height(2.dp))
+							Text(
+								failure.frame,
+								color = c.textSecondary.copy(alpha = 0.85f),
+								fontSize = 10.5.sp,
+								lineHeight = 14.sp,
+								maxLines = 2,
+								overflow = TextOverflow.Ellipsis,
+							)
+						}
+					}
+				}
+			}
+		},
+		actions = {
+			HyperSecondaryButton("刷新", { refreshTick++ }, Modifier.weight(1f))
+			HyperSecondaryButton("清空", {
+				settings.bridge.clearHookFailures()
+				refreshTick++
+			}, Modifier.weight(1f))
+			HyperPrimaryButton("关闭", onDismiss, Modifier.weight(1f))
+		},
+	)
+}
+
+private fun formatHookFailureTime(timestampMillis: Long): String {
+	return try {
+		SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestampMillis))
+	} catch (_: Throwable) {
+		"-"
+	}
 }
 
 @Composable

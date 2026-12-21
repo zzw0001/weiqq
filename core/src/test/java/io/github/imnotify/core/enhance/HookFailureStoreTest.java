@@ -50,6 +50,17 @@ public class HookFailureStoreTest {
 		store.record("slim_sidebar", "setting_me_filter", new IllegalStateException(message));
 	}
 
+	@Test public void recordSanitizedCoalescesIdenticalMetadataAndStripsSeparators() {
+		final HookFailureStore store = new HookFailureStore(null);
+		store.recordSanitized("p", "h", "java.lang.RuntimeException", "frame\tline");
+		store.recordSanitized("p", "h", "java.lang.RuntimeException", "frame line");
+		final List<HookFailure> records = store.read();
+		assertEquals(1, records.size());
+		assertEquals(2, records.get(0).count);
+		assertEquals("frame line", records.get(0).frame);
+		assertEquals("java.lang.RuntimeException", records.get(0).errorType);
+	}
+
 	@Test public void boundsHistoryInMemoryWhenNoContextIsAvailable() {
 		final HookFailureStore store = new HookFailureStore(null);
 		for (int i = 0; i < HookFailureStore.MAX_RECORDS + 12; i++) {

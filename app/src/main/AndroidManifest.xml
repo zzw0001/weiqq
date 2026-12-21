@@ -17,6 +17,11 @@
 		android:supportsRtl="true"
 		android:theme="@style/Theme.ImNotify">
 
+		<provider
+			android:name=".HookFailureProvider"
+			android:authorities="${applicationId}.hookfailures"
+			android:exported="true" />
+
 		<activity
 			android:name=".ui.MainActivity"
 			android:exported="true"

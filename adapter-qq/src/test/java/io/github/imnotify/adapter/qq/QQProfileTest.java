@@ -50,6 +50,8 @@ public class QQProfileTest {
 				QQEnhanceProfile.ID_ANTI_REVOKE));
 		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
 				QQEnhanceProfile.ID_FLASH_PIC));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_DISABLE_CRASH_REPORT));
 		assertFalse(QQVersionRegistry.supportsEnhance("9.2.70", 13351L,
 				QQEnhanceProfile.ID_HIDE_QQ_SHOW));
 		assertFalse(QQVersionRegistry.supportsEnhance("9.2.71", 13350L,

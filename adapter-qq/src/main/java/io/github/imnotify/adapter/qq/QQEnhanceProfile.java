@@ -33,6 +33,7 @@ final class QQEnhanceProfile {
 	static final String ID_MULTI_SELECT_RECALL = "multi_select_recall";
 	static final String ID_ANTI_REVOKE = "anti_revoke";
 	static final String ID_FLASH_PIC = "flash_pic";
+	static final String ID_DISABLE_CRASH_REPORT = "disable_crash_report";
 
 	static final String TARGET_CONVERSATION_TITLE_BUTTON =
 			"com.tencent.mobileqq.util.conversationtitlebutton.a";
@@ -123,6 +124,12 @@ final class QQEnhanceProfile {
 	static final String TARGET_KERNEL_PROFILE_SERVICE =
 			"com.tencent.qqnt.kernel.nativeinterface.IKernelProfileService";
 	static final String TARGET_CORE_INFO = "com.tencent.qqnt.kernel.nativeinterface.CoreInfo";
+
+	// QQ crash reporter interface verified on 9.2.70/13350: QQCrashReportManager has exactly one
+	// public, non-static void two-parameter entry (String, com.tencent.qqperf.monitor.crash.f)
+	// used by CrashReport to report logs. Its obfuscated method name is never hardcoded.
+	static final String TARGET_QQ_CRASH_REPORT_MANAGER =
+			"com.tencent.qqperf.monitor.crash.QQCrashReportManager";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";
