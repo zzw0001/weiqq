@@ -92,6 +92,52 @@ public class QQRecallPacketFilterTest {
 		assertFalse(unknown.drop);
 	}
 
+	@Test public void c2cRecallEchoSubtypeAndTargetsAreParsed() {
+		final byte[] push = fieldBytes(1, recallMessage(528, 139, c2cRecall("u_other")));
+		final QQRecallPacketFilter.Result result =
+				QQRecallPacketFilter.filter(QQRecallPacketFilter.CMD_MSG_PUSH, push, SELF);
+		assertTrue(result.drop);
+		assertEquals(1, result.targets.size());
+		final QQRecallPacketFilter.BlockedTarget target = result.targets.get(0);
+		assertEquals(1, target.chatType);
+		assertEquals("u_other", target.peerUid);
+		assertEquals("u_other", target.senderUid);
+		assertEquals(42L, target.msgSeq);
+		assertEquals(0L, target.msgRandom);
+		final byte[] selfPush = fieldBytes(1, recallMessage(528, 139, c2cRecall(SELF)));
+		final QQRecallPacketFilter.Result selfResult =
+				QQRecallPacketFilter.filter(QQRecallPacketFilter.CMD_MSG_PUSH, selfPush, SELF);
+		assertFalse(selfResult.drop);
+		assertTrue(selfResult.targets.isEmpty());
+	}
+
+	@Test public void groupTargetsCarryPeerAndSenderIdentity() {
+		final byte[] push = fieldBytes(1, groupRecallMessage("u_other"));
+		final QQRecallPacketFilter.Result result =
+				QQRecallPacketFilter.filter(QQRecallPacketFilter.CMD_MSG_PUSH, push, SELF);
+		assertTrue(result.drop);
+		assertEquals(1, result.targets.size());
+		final QQRecallPacketFilter.BlockedTarget target = result.targets.get(0);
+		assertEquals(2, target.chatType);
+		assertEquals("123456", target.peerUid);
+		assertEquals("u_other", target.senderUid);
+		assertEquals(99L, target.msgSeq);
+	}
+
+	@Test public void infoSyncRecallReportsRewrittenTarget() {
+		final byte[] body = concat(
+				fieldString(2, "123456"),
+				fieldBytes(8, groupRecallMessage("u_other")));
+		final byte[] infoSync = concat(fieldVarint(1, 0), fieldBytes(8, fieldBytes(4, body)));
+		final QQRecallPacketFilter.Result result = QQRecallPacketFilter.filter(
+				QQRecallPacketFilter.CMD_INFO_SYNC_PUSH, infoSync, SELF);
+		assertFalse(result.drop);
+		assertEquals(1, result.blocked);
+		assertEquals(1, result.targets.size());
+		assertEquals(99L, result.targets.get(0).msgSeq);
+		assertEquals("123456", result.targets.get(0).peerUid);
+	}
+
 	// ---- minimal protobuf builders ----
 
 	private static byte[] c2cRecall(String operatorUid) {
@@ -105,7 +151,7 @@ public class QQRecallPacketFilterTest {
 	private static byte[] groupRecall(String operatorUid) {
 		final byte[] info = concat(
 				fieldString(1, operatorUid),
-				fieldBytes(3, fieldVarint(1, 99)));
+				fieldBytes(3, concat(fieldVarint(1, 99), fieldString(6, operatorUid))));
 		final byte[] group = concat(
 				fieldVarint(1, 7),
 				fieldVarint(4, 123456),

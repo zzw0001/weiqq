@@ -724,8 +724,8 @@ private val QQ_SYSTEM_TOGGLES = listOf(
 
 private val QQ_HIGH_RISK_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL, "消息多选撤回", "多选消息后一键撤回所选消息；可能受账号权限或服务端限制", Icons.Default.Lock, highRisk = true),
-	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE, "消息防撤回", "拦截对方的撤回推送，保留本地原消息不消失", Icons.Default.Warning, highRisk = true),
-	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC, "闪照破解", "将收到的闪照按普通图片显示，不再阅后即焚", Icons.Default.Favorite, highRisk = true),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE, "消息防撤回", "拦截对方的撤回推送，保留本地原消息并标注“阻止撤回”", Icons.Default.Warning, highRisk = true),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC, "闪照破解", "将收到的闪照按普通图片显示并标注“闪照”", Icons.Default.Favorite, highRisk = true),
 )
 
 private val QQ_SLIM_SIDEBAR_OPTIONS = listOf(

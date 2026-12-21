@@ -18,7 +18,9 @@ import io.github.imnotify.core.enhance.PluginContext;
  * Anti-revoke. Intercepts QQ's kernel MSF push entry (IQQNTWrapperSession$CppProxy.onMsfPush)
  * and removes incoming C2C/group recall pushes before the kernel can mutate local messages or
  * delete them. Self-recall and malformed/unrelated packets are left untouched so QQ keeps native
- * behavior. No message content or identifiers are logged.
+ * behavior. Blocked message metadata is marked in memory so the primary process can show a
+ * "阻止撤回" badge next to the already visible message. No message content or identifiers are
+ * logged.
  */
 final class AntiRevokeHook {
 	private static final String TAG = "ImNotify.QQ.Enhance";
@@ -73,9 +75,12 @@ final class AntiRevokeHook {
 					final byte[] payload = (byte[]) param.args[1];
 					final QQRecallPacketFilter.Result result =
 							QQRecallPacketFilter.filter(cmd, payload, selfUid);
+					if (result.blocked > 0 && !result.targets.isEmpty()) {
+						QQMessageMarks.addRecallTargets(result.targets);
+					}
 					if (result.drop) {
 						param.setResult(null);
-						Log.i(TAG, "anti_revoke blocked cmd=msg_push");
+						Log.i(TAG, "anti_revoke blocked cmd=msg_push count=" + result.blocked);
 					} else if (result.replacement != null && result.replacement != payload) {
 						param.args[1] = result.replacement;
 						Log.i(TAG, "anti_revoke filtered count=" + result.blocked);
@@ -83,5 +88,16 @@ final class AntiRevokeHook {
 				}));
 		Log.i(TAG, "installed id=" + QQEnhanceProfile.ID_ANTI_REVOKE
 				+ " target=" + proxy.getName() + ".onMsfPush");
+		if (context.isPrimaryProcess()) {
+			try {
+				AntiRevokeIndicator.install(context, key);
+			} catch (Throwable failure) {
+				XposedBridge.rethrowFrameworkError(failure);
+				context.failures().record(QQEnhanceProfile.ID_ANTI_REVOKE,
+						"anti_revoke_indicator_install", failure);
+				Log.w(TAG, "indicator_install_failed id=" + QQEnhanceProfile.ID_ANTI_REVOKE
+						+ " type=" + failure.getClass().getSimpleName());
+			}
+		}
 	}
 }

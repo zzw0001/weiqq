@@ -5,8 +5,6 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -14,7 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -179,7 +176,6 @@ final class MultiSelectRecallHook {
 		private final Method getMsgRecord;
 		private final Class<?> aioContextClass, recordClass;
 		private final QQKernelBridge bridge;
-		private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
 		RecallController(SharedPreferences preferences, String key, HookFailureStore failures,
 				Method getOperationLayout, Method getMuiModel, Method getAioContext,
@@ -225,7 +221,7 @@ final class MultiSelectRecallHook {
 			button.setPadding(padding, 0, padding, 0);
 			button.setTextColor(resolveTextColor(context));
 			button.setBackgroundColor(Color.TRANSPARENT);
-			button.setOnClickListener(view -> onRecallClicked(vb, context));
+			button.setOnClickListener(view -> onRecallClicked(vb));
 			final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
 					LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT);
 			params.gravity = Gravity.CENTER_VERTICAL;
@@ -240,7 +236,7 @@ final class MultiSelectRecallHook {
 			layout.addView(button, insertIndex, params);
 		}
 
-		private void onRecallClicked(@Nullable Object vb, @NonNull Context context) {
+		private void onRecallClicked(@Nullable Object vb) {
 			if (vb == null || !ModuleSettings.readBoolean(preferences, key)) return;
 			final List<Long> ids = new ArrayList<>();
 			final QQKernelBridge.ContactInfo contact;
@@ -297,13 +293,9 @@ final class MultiSelectRecallHook {
 					}
 				}
 				final int done = requested;
+				// QQ displays its own native recall toast for each recalled message; do not show a
+				// second module toast here.
 				Log.i(TAG, "multi_select_recall requested=" + done + " total=" + total);
-				mainHandler.post(() -> {
-					try {
-						Toast.makeText(context.getApplicationContext(),
-								"已请求撤回 " + done + " 条消息", Toast.LENGTH_SHORT).show();
-					} catch (Throwable ignored) {}
-				});
 			}, "imnotify-recall");
 			worker.start();
 		}

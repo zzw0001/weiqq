@@ -106,6 +106,16 @@ final class QQEnhanceProfile {
 			"com.tencent.mobileqq.aio.msglist.holder.component.multifoward.b";
 	static final String TARGET_AIO_CONTEXT = "com.tencent.aio.api.runtime.a";
 	static final String TARGET_MOBILE_QQ = "mqq.app.MobileQQ";
+	// Message row / picture bubble anchors for anti-revoke and flash-picture captions, verified on
+	// 9.2.70/13350.
+	static final String TARGET_AIO_BUBBLE_MSG_ITEM_VB =
+			"com.tencent.mobileqq.aio.msglist.holder.AIOBubbleMsgItemVB";
+	static final String TARGET_BASE_CONTENT_COMPONENT =
+			"com.tencent.mobileqq.aio.msglist.holder.component.BaseContentComponent";
+	static final String TARGET_AIO_PIC_CONTENT_COMPONENT =
+			"com.tencent.mobileqq.aio.msglist.holder.component.pic.AIOPicContentComponent";
+	static final String TARGET_AIO_DATA_MSG_ITEM = "com.tencent.aio.data.msglist.a";
+	static final String TARGET_MVI_UI_STATE = "com.tencent.mvi.base.mvi.MviUIState";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";
