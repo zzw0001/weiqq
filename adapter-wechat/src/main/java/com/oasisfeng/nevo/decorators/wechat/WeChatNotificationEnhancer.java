@@ -53,10 +53,15 @@ final class WeChatNotificationEnhancer implements NotificationEnhancer {
 			synchronized (wechat) {
 				if (applyLocally(wechat, nm, tag, id, n) == Decorating.StopPost) return EnhancementResult.suppress();
 				Notification outgoing = n;
+				final android.graphics.drawable.Icon originalLargeIcon = n.getLargeIcon();
 				// 用 Notification.Builder 重建通知，确保 actions 被正确序列化
 				try {
 					if (!LocalDecorator.hasSerializedActions(n) && hasFreeFormRemoteInput(n)) {
 						Notification rebuilt = Notification.Builder.recoverBuilder(ctx, n).build();
+						if (originalLargeIcon != null && rebuilt.getLargeIcon() == null) {
+							rebuilt = Notification.Builder.recoverBuilder(ctx, rebuilt)
+									.setLargeIcon(originalLargeIcon).build();
+						}
 						if (hasFreeFormRemoteInput(rebuilt)) {
 							LocalDecorator.markActionsSerialized(rebuilt);
 							LocalDecorator.replaceCachedNotification(id, n, rebuilt);

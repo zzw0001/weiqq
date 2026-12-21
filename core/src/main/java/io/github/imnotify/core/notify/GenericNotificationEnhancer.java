@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import androidx.core.app.Person;
 import androidx.core.graphics.drawable.IconCompat;
 import android.content.Context;
+import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -119,6 +120,19 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 				.setVisibility(original.visibility)
 				.setPriority(original.priority);
 
+		// Preserve the host notification's real contact/group avatar instead of letting
+		// MessagingStyle fall back to the app icon.
+		IconCompat avatarIcon = null;
+		try {
+			final Icon largeIcon = original.getLargeIcon();
+			if (largeIcon != null) {
+				builder.setLargeIcon(largeIcon);
+				avatarIcon = IconCompat.createFromIcon(context, largeIcon);
+			}
+		} catch (Throwable ignored) {
+			avatarIcon = null;
+		}
+
 		NormalizedMessage latest = snapshot.latestMessage();
 		String latestText = latest == null ? "" : latest.text();
 		if (picture != null && latest != null) {
@@ -131,8 +145,14 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 			Person self = new Person.Builder().setName(snapshot.self().displayName).setKey(snapshot.self().id).build();
 			NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self);
 			for (NormalizedMessage message : snapshot.messages()) {
-				Person person = message.sender().self ? null
-						: new Person.Builder().setName(message.sender().displayName).setKey(message.sender().id).build();
+				Person person = null;
+				if (!message.sender().self) {
+					final Person.Builder personBuilder = new Person.Builder()
+							.setName(message.sender().displayName)
+							.setKey(message.sender().id);
+					if (!snapshot.isGroup() && avatarIcon != null) personBuilder.setIcon(avatarIcon);
+					person = personBuilder.build();
+				}
 				String text = message.text().isEmpty() ? " " : message.text();
 				style.addMessage(new NotificationCompat.MessagingStyle.Message(text, message.timestamp(), person));
 			}

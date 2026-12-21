@@ -1,0 +1,59 @@
+package io.github.imnotify.core.notify;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+
+import androidx.core.app.NotificationCompat;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.util.Collections;
+
+import io.github.imnotify.core.model.ConversationSnapshot;
+import io.github.imnotify.core.model.NormalizedMessage;
+import io.github.imnotify.core.model.Sender;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33, manifest = Config.NONE)
+public class GenericNotificationEnhancerTest {
+	@Test public void preservesOriginalLargeContactAvatarInRebuiltNotification() {
+		final Context context = RuntimeEnvironment.getApplication();
+		final Bitmap avatar = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+		avatar.eraseColor(Color.RED);
+		final Notification original = new NotificationCompat.Builder(context, "chat")
+				.setSmallIcon(android.R.drawable.sym_action_chat)
+				.setLargeIcon(avatar)
+				.setContentTitle("ZwZ")
+				.setContentText("你好")
+				.build();
+		final ConversationExtractor extractor = request -> new ConversationSnapshot(
+				"qq", "qq|1|peer", "ZwZ", false, Sender.self("我"),
+				Collections.singletonList(new NormalizedMessage("qq|1|peer", "m1",
+						new Sender("peer", "ZwZ", false), "你好", 1000L,
+						NormalizedMessage.Kind.TEXT, null, true, false)),
+				null, null, false);
+		final GenericNotificationEnhancer enhancer = new GenericNotificationEnhancer(
+				"qq", extractor, null, null, null, null);
+		final EnhancementResult result = enhancer.enhance(new EnhancementRequest(context,
+				context.getSystemService(NotificationManager.class), null, 7, original, null));
+
+		assertEquals(EnhancementResult.Kind.REPLACE, result.kind);
+		assertNotNull(result.notification);
+		assertNotNull(result.notification.getLargeIcon());
+		final NotificationCompat.MessagingStyle style =
+				NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(result.notification);
+		assertNotNull(style);
+		assertEquals(1, style.getMessages().size());
+		assertNotNull(style.getMessages().get(0).getPerson());
+	}
+}
