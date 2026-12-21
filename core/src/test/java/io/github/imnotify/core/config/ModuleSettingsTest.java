@@ -39,6 +39,16 @@ public class ModuleSettingsTest {
 		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_SLIM_FAVORITE));
 	}
 
+	@Test public void schema20AddsQqBatch3KeysWithoutOverwritingStoredChoices() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE, true);
+		old.put(ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 19);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE));
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT));
+	}
+
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
 		Map<String, Boolean> local = new LinkedHashMap<>();
 		local.put(ModuleSettings.KEY_ENABLED, false);

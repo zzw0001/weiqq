@@ -488,6 +488,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 			}
 		}
 		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure) }
+		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure) }
 		item {
 			Text(
 				text = "扩展功能仅对已适配的 QQ 版本生效；每个 Hook 独立捕获异常并自动回退原生行为。修改配置后需重启 QQ。",
@@ -522,8 +523,9 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 					val notes = listOf(
 						"已完成：通知重建、文字直接回复、通知图片预览/非原图压缩图",
 						"第二批已完成：屏蔽 QQ 秀、屏蔽游戏动画、禁用聊天右侧抽屉、精简侧边栏",
-						"后续将按批次加入：热更新屏蔽、扫码增强、自动原图、下载重定向、聊天语音转文本",
-						"高风险功能（防撤回、多选撤回、闪照破解）将默认关闭并提供明确风险提示",
+						"第三批已完成：屏蔽热更新、跳过扫码等待、解除扫码限制",
+						"后续批次：自动原图、下载重定向、聊天语音转文本、防撤回/多选撤回/闪照破解、崩溃提示",
+						"高风险功能默认关闭并提供明确风险提示",
 					)
 					notes.forEach { note ->
 						Row(Modifier.padding(vertical = 5.dp)) {
@@ -704,6 +706,12 @@ private val QQ_ENHANCE_TOGGLES = listOf(
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION, "屏蔽游戏动画", "屏蔽特定文本消息触发的游戏相关弹出动画（AIO 彩蛋）", Icons.Default.PlayArrow),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER, "禁用聊天右侧抽屉", "屏蔽聊天界面右滑拉起的右侧抽屉，不钳制全局触摸事件", Icons.Default.Lock),
 	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR, "精简侧边栏", "隐藏左侧边栏中不需要的入口", Icons.Default.Person, dialog = ConfigDialog.QQ_SLIM_SIDEBAR),
+)
+
+private val QQ_SYSTEM_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE, "屏蔽热更新", "阻止 QQ 拉取/应用 RFix 热补丁，并清除已暂存的补丁配置", Icons.Default.Refresh),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT, "跳过扫码等待", "扫码登录确认时跳过倒计时等待", Icons.Default.CheckCircle),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK, "解除扫码限制", "移除相册扫码登录的风险检查限制", Icons.Default.Lock, highRisk = true),
 )
 
 private val QQ_SLIM_SIDEBAR_OPTIONS = listOf(

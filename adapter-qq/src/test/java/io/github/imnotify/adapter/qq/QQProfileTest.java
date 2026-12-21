@@ -32,6 +32,12 @@ public class QQProfileTest {
 				QQEnhanceProfile.ID_DISABLE_RIGHT_DRAWER));
 		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
 				QQEnhanceProfile.ID_SLIM_SIDEBAR));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_DISABLE_HOT_UPDATE));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_SKIP_QR_LOGIN_WAIT));
+		assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L,
+				QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK));
 		assertFalse(QQVersionRegistry.supportsEnhance("9.2.70", 13351L,
 				QQEnhanceProfile.ID_HIDE_QQ_SHOW));
 		assertFalse(QQVersionRegistry.supportsEnhance("9.2.71", 13350L,

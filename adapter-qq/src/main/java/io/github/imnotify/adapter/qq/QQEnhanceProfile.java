@@ -24,6 +24,9 @@ final class QQEnhanceProfile {
 	static final String ID_BLOCK_AI_EGG_ANIMATION = "block_ai_egg_animation";
 	static final String ID_DISABLE_RIGHT_DRAWER = "disable_right_drawer";
 	static final String ID_SLIM_SIDEBAR = "slim_sidebar";
+	static final String ID_DISABLE_HOT_UPDATE = "disable_hot_update";
+	static final String ID_SKIP_QR_LOGIN_WAIT = "skip_qr_login_wait";
+	static final String ID_REMOVE_QR_LOGIN_CHECK = "remove_qr_login_check";
 
 	static final String TARGET_CONVERSATION_TITLE_BUTTON =
 			"com.tencent.mobileqq.util.conversationtitlebutton.a";
@@ -37,6 +40,33 @@ final class QQEnhanceProfile {
 			"com.tencent.mobileqq.parts.QQSettingMeMenuPanelPartV3";
 	static final String TARGET_SETTING_ME_BEAN =
 			"com.tencent.mobileqq.activity.qqsettingme.config.QQSettingMeBizBean";
+
+	// Hot-update (RFix / MSF dex patch / splash config / telemetry) anchors, verified on 9.2.70.
+	static final String TARGET_PATCH_DOWNLOAD_TASK = "com.tencent.rfix.lib.download.PatchDownloadTask";
+	static final String TARGET_PATCH_ENGINE_BASE = "com.tencent.rfix.lib.engine.PatchEngineBase";
+	static final String TARGET_PATCH_CONFIG = "com.tencent.rfix.lib.config.PatchConfig";
+	static final String TARGET_MSF_PATCH_UTILS =
+			"com.tencent.mobileqq.msf.core.net.utils.MsfHandlePatchUtils";
+	static final String TARGET_RFIX_EXTRA_CONFIG =
+			"com.tencent.mobileqq.msf.core.net.patch.RFixExtraConfig";
+	static final String TARGET_DEX_PATCH_INSTALLER = "com.tencent.hotpatch.DexPatchInstaller";
+	static final String TARGET_CONFIG_SERVLET =
+			"com.tencent.mobileqq.config.splashlogo.ConfigServlet";
+	static final String TARGET_RESP_GET_CONFIG =
+			"com.tencent.mobileqq.config.struct.splashproto.ConfigurationService$RespGetConfig";
+	static final String TARGET_SPLASH_CONFIG =
+			"com.tencent.mobileqq.config.struct.splashproto.ConfigurationService$Config";
+	static final String TARGET_PATCH_REPORTER =
+			"com.tencent.mobileqq.msf.core.net.patch.PatchReporter";
+	static final String TARGET_MMKV = "com.tencent.mmkv.MMKV";
+	static final int HOT_PATCH_CONFIG_TYPE = 46;
+
+	// QR login anchors, verified on 9.2.70.
+	static final String TARGET_QR_AUTH_COUNTDOWN = "com.tencent.biz.qrcode.activity.r";
+	static final String TARGET_QR_LOGIN_AUTH_ACTIVITY =
+			"com.tencent.biz.qrcode.activity.QRLoginAuthActivity";
+	static final String TARGET_DIALOG_UTIL = "com.tencent.mobileqq.utils.DialogUtil";
+	static final String TARGET_QR_AGENT_LOGIN_MANAGER = "com.tencent.open.agent.QrAgentLoginManager";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

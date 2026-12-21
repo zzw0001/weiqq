@@ -31,6 +31,15 @@ final class QQEnhanceCatalog {
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR,
 				QQEnhanceProfile.ID_SLIM_SIDEBAR, EnhanceRisk.LOW, ProcessScope.MAIN,
 				SimplifySidebarHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE,
+				QQEnhanceProfile.ID_DISABLE_HOT_UPDATE, EnhanceRisk.MEDIUM, ProcessScope.ALL,
+				DisableHotUpdateHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
+				QQEnhanceProfile.ID_SKIP_QR_LOGIN_WAIT, EnhanceRisk.LOW, ProcessScope.ALL,
+				SkipQrLoginWaitHook::install);
+		add(out, ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK,
+				QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK, EnhanceRisk.MEDIUM, ProcessScope.MAIN,
+				RemoveQrLoginCheckHook::install);
 		return out;
 	}
 

@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 19;
+	public static final int CURRENT_SCHEMA_VERSION = 20;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -91,8 +91,8 @@ public final class ModuleSettings {
 	public static final String KEY_QQ_MARKDOWN = "QQDecorator.markdown";
 	public static final String KEY_QQ_SWIPE_READ = "QQDecorator.swipe_to_read";
 
-	// QQ extended enhancements (schema 19). Master switches default off; sidebar item defaults true
-	// so enabling "精简侧边栏" immediately hides the listed entries until the user opts out.
+	// QQ extended enhancements (schemas 19/20). Master switches default off; sidebar item defaults
+	// true so enabling "精简侧边栏" immediately hides the listed entries until the user opts out.
 	public static final String KEY_QQ_ENHANCE_HIDE_QQ_SHOW = "QQEnhance.hide_qq_show";
 	public static final String KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION = "QQEnhance.block_ai_egg_animation";
 	public static final String KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER = "QQEnhance.disable_right_drawer";
@@ -104,12 +104,18 @@ public final class ModuleSettings {
 	public static final String KEY_QQ_ENHANCE_SLIM_VIP_IDENTITY = "QQEnhance.slim_sidebar_vip_identity";
 	public static final String KEY_QQ_ENHANCE_SLIM_DECORATION = "QQEnhance.slim_sidebar_decoration";
 	public static final String KEY_QQ_ENHANCE_SLIM_VIP_CARD = "QQEnhance.slim_sidebar_vip_card";
+	public static final String KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE = "QQEnhance.disable_hot_update";
+	public static final String KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT = "QQEnhance.skip_qr_login_wait";
+	public static final String KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK = "QQEnhance.remove_qr_login_check";
 
 	public static final String[] QQ_ENHANCE_KEYS = {
 			KEY_QQ_ENHANCE_HIDE_QQ_SHOW,
 			KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION,
 			KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER,
-			KEY_QQ_ENHANCE_SLIM_SIDEBAR
+			KEY_QQ_ENHANCE_SLIM_SIDEBAR,
+			KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE,
+			KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
+			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK
 	};
 
 	public static final String[] QQ_SLIM_SIDEBAR_KEYS = {
@@ -168,7 +174,10 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_SLIM_WALLET,
 			KEY_QQ_ENHANCE_SLIM_VIP_IDENTITY,
 			KEY_QQ_ENHANCE_SLIM_DECORATION,
-			KEY_QQ_ENHANCE_SLIM_VIP_CARD
+			KEY_QQ_ENHANCE_SLIM_VIP_CARD,
+			KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE,
+			KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT,
+			KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK
 	};
 
 	private static final String[] OBSOLETE_KEYS = {
@@ -358,7 +367,7 @@ public final class ModuleSettings {
 		values.putIfAbsent(KEY_QQ_IMAGE_PREVIEW, false);
 		values.putIfAbsent(KEY_QQ_MARKDOWN, false);
 		values.putIfAbsent(KEY_QQ_SWIPE_READ, false);
-		// Schema 19 introduces QQ enhancement switches; never overwrite a stored choice.
+		// Schema 19/20 introduce QQ enhancement switches; never overwrite a stored choice.
 		for (String key : QQ_ENHANCE_KEYS) values.putIfAbsent(key, defaultValue(key));
 		for (String key : QQ_SLIM_SIDEBAR_KEYS) values.putIfAbsent(key, defaultValue(key));
 	}

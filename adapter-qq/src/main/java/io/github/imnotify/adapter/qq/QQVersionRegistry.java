@@ -41,7 +41,10 @@ public final class QQVersionRegistry {
 				Arrays.asList(QQEnhanceProfile.ID_HIDE_QQ_SHOW,
 						QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION,
 						QQEnhanceProfile.ID_DISABLE_RIGHT_DRAWER,
-						QQEnhanceProfile.ID_SLIM_SIDEBAR))));
+						QQEnhanceProfile.ID_SLIM_SIDEBAR,
+						QQEnhanceProfile.ID_DISABLE_HOT_UPDATE,
+						QQEnhanceProfile.ID_SKIP_QR_LOGIN_WAIT,
+						QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK))));
 	}
 
 	private QQVersionRegistry() {}
