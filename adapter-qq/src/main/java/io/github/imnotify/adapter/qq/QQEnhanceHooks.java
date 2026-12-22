@@ -2,6 +2,8 @@ package io.github.imnotify.adapter.qq;
 
 import android.util.Log;
 
+import com.oasisfeng.nevo.xposed.compat.XposedBridge;
+
 import io.github.imnotify.core.adapter.AdapterContext;
 import io.github.imnotify.core.enhance.EnhancePlugin;
 import io.github.imnotify.core.enhance.EnhancePluginManager;
@@ -32,5 +34,19 @@ public final class QQEnhanceHooks {
 				Log.w(TAG, message);
 			}
 		});
+		// The "+" popup WQ entry is built-in navigation, not a user-facing feature module:
+		// it has no settings row and installs independently of enhancement toggles.
+		if (pluginContext.isPrimaryProcess()) {
+			try {
+				PlusMenuEntryHook.install(pluginContext);
+			} catch (Throwable failure) {
+				XposedBridge.rethrowFrameworkError(failure);
+				try {
+					pluginContext.failures().record(QQEnhanceProfile.ID_PLUS_MENU, "install", failure);
+				} catch (Throwable ignored) {}
+				Log.w(TAG, "install_failed key=plus_menu_entry type="
+						+ failure.getClass().getSimpleName());
+			}
+		}
 	}
 }

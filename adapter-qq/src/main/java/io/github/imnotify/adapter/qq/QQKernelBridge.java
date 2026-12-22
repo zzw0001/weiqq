@@ -43,12 +43,19 @@ final class QQKernelBridge {
 		final int elementType;
 		final Object raw;
 		@Nullable final Object picElement;
+		@Nullable final Object pttElement;
 
 		ElementInfo(long elementId, int elementType, Object raw, @Nullable Object picElement) {
+			this(elementId, elementType, raw, picElement, null);
+		}
+
+		ElementInfo(long elementId, int elementType, Object raw, @Nullable Object picElement,
+				@Nullable Object pttElement) {
 			this.elementId = elementId;
 			this.elementType = elementType;
 			this.raw = raw;
 			this.picElement = picElement;
+			this.pttElement = pttElement;
 		}
 	}
 
@@ -82,6 +89,11 @@ final class QQKernelBridge {
 			for (ElementInfo element : elements) if (element.picElement != null) return element;
 			return null;
 		}
+
+		@Nullable ElementInfo firstPttElement() {
+			for (ElementInfo element : elements) if (element.pttElement != null) return element;
+			return null;
+		}
 	}
 
 	private final ClassLoader loader;
@@ -99,6 +111,13 @@ final class QQKernelBridge {
 		return resolved() != null;
 	}
 
+	/** True when the runtime profile exposes the PTT element text and translation entry points. */
+	boolean isVoiceTranscriptionAvailable() {
+		Resolved r = resolved();
+		return r != null && r.translatePtt2Text != null && r.pttText != null
+				&& r.elementPttElement != null && r.pttTranslateStatus != null;
+	}
+
 	@Nullable
 	private Resolved resolved() {
 		Resolved current = resolved;
@@ -110,7 +129,8 @@ final class QQKernelBridge {
 			resolveAttempted = true;
 			try {
 				resolved = new Resolved(loader, mediaProfile);
-				Log.i(TAG, "bridge_ready profile=" + mediaProfile.label);
+				Log.i(TAG, "bridge_ready profile=" + mediaProfile.label
+						+ " voice=" + isVoiceTranscriptionAvailable());
 			} catch (Throwable failure) {
 				Log.w(TAG, "bridge_unavailable type=" + failure.getClass().getSimpleName()
 						+ (failure.getMessage() != null ? " msg=" + failure.getMessage() : ""));
@@ -311,11 +331,16 @@ final class QQKernelBridge {
 			if (rawElements instanceof List) {
 				for (Object rawElement : (List<?>) rawElements) {
 					if (rawElement == null) continue;
+					Object ptt = null;
+					if (r.elementPttElement != null) {
+						try { ptt = r.elementPttElement.get(rawElement); } catch (Throwable ignored) {}
+					}
 					elements.add(new ElementInfo(
 							longField(r.elementElementId, rawElement),
 							intField(r.elementElementType, rawElement),
 							rawElement,
-							r.elementPicElement.get(rawElement)));
+							r.elementPicElement.get(rawElement),
+							ptt));
 				}
 			}
 			return new MessageInfo(msgId, msgSeq, msgTime, chatType, peerUid, guildId, senderUid,
@@ -344,6 +369,90 @@ final class QQKernelBridge {
 			Log.w(TAG, "text_extract_failed type=" + failure.getClass().getSimpleName());
 		}
 		return null;
+	}
+
+	/** True when the message carries a PTT element (voice message). */
+	boolean hasPtt(@NonNull MessageInfo message) {
+		return message.firstPttElement() != null;
+	}
+
+	/**
+	 * Returns the cached/transcribed text of a PTT element only when QQ marks translation successful.
+	 * Never logs the content.
+	 */
+	@Nullable String pttText(@NonNull MessageInfo message) {
+		Resolved r = resolved();
+		if (r == null || r.pttText == null) return null;
+		ElementInfo element = message.firstPttElement();
+		if (element == null || element.pttElement == null) return null;
+		try {
+			if (r.pttTranslateStatus != null) {
+				Object status = r.pttTranslateStatus.get(element.pttElement);
+				if (!(status instanceof Number)
+						|| ((Number) status).intValue() != QQMediaProfile.PTT_TRANSLATE_STATUS_SUCCESS) {
+					return null;
+				}
+			}
+			Object value = r.pttText.get(element.pttElement);
+			if (value instanceof String && !((String) value).isEmpty()) return (String) value;
+		} catch (Throwable ignored) {}
+		return null;
+	}
+
+	/** True when QQ already reports the PTT translation succeeded. */
+	boolean pttTranslationSucceeded(@NonNull MessageInfo message) {
+		Resolved r = resolved();
+		ElementInfo element = message.firstPttElement();
+		if (r == null || element == null || element.pttElement == null || r.pttTranslateStatus == null) return false;
+		try {
+			Object status = r.pttTranslateStatus.get(element.pttElement);
+			return status instanceof Number
+					&& ((Number) status).intValue() == QQMediaProfile.PTT_TRANSLATE_STATUS_SUCCESS;
+		} catch (Throwable ignored) {
+			return false;
+		}
+	}
+
+	interface PttCallback { void onResult(boolean ok); }
+
+	/** Asks QQ's own kernel to translate a received PTT message. Never logs content. */
+	boolean requestPttTranscription(@NonNull ContactInfo contact, @NonNull MessageInfo message,
+			@NonNull ElementInfo element, @Nullable PttCallback callback) {
+		Resolved r = resolved();
+		if (r == null || r.translatePtt2Text == null || element.pttElement == null) return false;
+		Object service = msgService(r);
+		if (service == null) return false;
+		try {
+			int autoConvert = 0;
+			boolean canConvert = true;
+			if (r.pttAutoConvertText != null) {
+				Object value = r.pttAutoConvertText.get(element.pttElement);
+				if (value instanceof Number) autoConvert = ((Number) value).intValue();
+			}
+			if (r.pttCanConvertText != null) {
+				Object value = r.pttCanConvertText.getBoolean(element.pttElement);
+				if (value instanceof Boolean) canConvert = (Boolean) value;
+			}
+			Log.i(TAG, "ptt_capability autoConvert=" + (autoConvert > 0) + " canConvert=" + canConvert);
+			Object proxy = Proxy.newProxyInstance(loader, new Class<?>[]{r.operateCallbackClass},
+					(proxyObj, method, args) -> {
+						if ("onResult".equals(method.getName()) && args != null && args.length >= 1
+								&& args[0] instanceof Number) {
+							int code = ((Number) args[0]).intValue();
+							Log.i(TAG, "ptt_translate_result code=" + code + " hasMessage="
+									+ (args.length >= 2 && args[1] instanceof String
+									&& !((String) args[1]).isEmpty()));
+							if (callback != null) callback.onResult(code == 0);
+						}
+						return defaultReturnValue(method);
+					});
+			r.translatePtt2Text.invoke(service, message.msgId, contact.contact, element.raw, proxy);
+			Log.i(TAG, "ptt_translate_requested");
+			return true;
+		} catch (Throwable failure) {
+			Log.w(TAG, "ptt_translate_failed type=" + failure.getClass().getSimpleName());
+			return false;
+		}
 	}
 
 	/** Builds QQ's deterministic local path for a non-original thumbnail tier. */
@@ -504,6 +613,7 @@ final class QQKernelBridge {
 		final Class<?> textElementClass;
 		final Class<?> richReqClass;
 		final Class<?> pathInfoClass;
+		Class<?> pttElementClass;
 		final Class<?> mobileQQClass;
 		final Class<?> appRuntimeClass;
 		final Field sMobileQQ;
@@ -516,6 +626,7 @@ final class QQKernelBridge {
 		final Method cancelGetRichMediaElement;
 		final Method assembleRichMediaFilePath;
 		final Method recallMsg;
+		Method translatePtt2Text;
 
 		final java.lang.reflect.Constructor<?> contactCtor;
 		final java.lang.reflect.Constructor<?> richReqCtor;
@@ -529,6 +640,7 @@ final class QQKernelBridge {
 		final Field textElementContent;
 		final Field picThumbPath, picMd5HexStr, picFileName, picFileUuid, picSubType,
 				picImportRichMediaContext, picIsInApplicationDataPath, picFileSize, picWidth, picHeight;
+		Field elementPttElement, pttText, pttTranslateStatus, pttAutoConvertText, pttCanConvertText;
 		final Field reqMsgId, reqPeerUid, reqChatType, reqElementId, reqDownloadType, reqThumbSize,
 				reqDownSourceType, reqTriggerType;
 		final Field pathInfoElementType, pathInfoElementSubType, pathInfoMd5HexStr, pathInfoFileName,
@@ -623,6 +735,24 @@ final class QQKernelBridge {
 			picFileSize = field(picElementClass, profile.picFileSize);
 			picWidth = field(picElementClass, profile.picWidth);
 			picHeight = field(picElementClass, profile.picHeight);
+
+			try {
+				pttElementClass = load(profile.pttElementClass);
+				elementPttElement = field(msgElementClass, profile.elementPttElement);
+				pttText = field(pttElementClass, profile.pttElementText);
+				pttTranslateStatus = field(pttElementClass, profile.pttElementTranslateStatus);
+				pttAutoConvertText = field(pttElementClass, profile.pttElementAutoConvertText);
+				pttCanConvertText = field(pttElementClass, profile.pttElementCanConvertText);
+				translatePtt2Text = kernelMsgInterface.getMethod(profile.translatePtt2Text, long.class,
+						contactClass, msgElementClass, operateCallbackClass);
+			} catch (Throwable ignored) {
+				elementPttElement = null;
+				pttText = null;
+				pttTranslateStatus = null;
+				pttAutoConvertText = null;
+				pttCanConvertText = null;
+				translatePtt2Text = null;
+			}
 
 			reqMsgId = field(richReqClass, profile.reqMsgId);
 			reqPeerUid = field(richReqClass, profile.reqPeerUid);

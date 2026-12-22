@@ -79,6 +79,15 @@ final class QQMediaProfile {
 	final String elementPicElement = "picElement";
 	final String elementTextElement = "textElement";
 	final String textElementContent = "content";
+	final String pttElementClass = "com.tencent.qqnt.kernel.nativeinterface.PttElement";
+	final String elementPttElement = "pttElement";
+	final String pttElementText = "text";
+	final String pttElementTranslateStatus = "translateStatus";
+	final String pttElementAutoConvertText = "autoConvertText";
+	final String pttElementCanConvertText = "canConvert2Text";
+	final String translatePtt2Text = "translatePtt2Text";
+	static final int PTT_ELEMENT_TYPE = 4;
+	static final int PTT_TRANSLATE_STATUS_SUCCESS = 2;
 
 	final String picThumbPath = "thumbPath";
 	final String picMd5HexStr = "md5HexStr";

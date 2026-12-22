@@ -21,7 +21,7 @@ import io.github.imnotify.core.enhance.ProcessScope;
 public class QQEnhanceCatalogTest {
 	@Test public void catalogIsConservativeAndRegistryGated() {
 		final List<EnhancePlugin> plugins = QQEnhanceCatalog.plugins();
-		assertEquals(15, plugins.size());
+		assertEquals(14, plugins.size());
 		final Map<String, EnhanceRisk> expectedRisk = new HashMap<>();
 		expectedRisk.put(QQEnhanceProfile.ID_HIDE_QQ_SHOW, EnhanceRisk.LOW);
 		expectedRisk.put(QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION, EnhanceRisk.LOW);
@@ -33,7 +33,6 @@ public class QQEnhanceCatalogTest {
 		expectedRisk.put(QQEnhanceProfile.ID_AUTO_ORIGINAL, EnhanceRisk.LOW);
 		expectedRisk.put(QQEnhanceProfile.ID_DOWNLOAD_REDIRECT, EnhanceRisk.MEDIUM);
 		expectedRisk.put(QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, EnhanceRisk.LOW);
-		expectedRisk.put(QQEnhanceProfile.ID_PLUS_MENU, EnhanceRisk.LOW);
 		expectedRisk.put(QQEnhanceProfile.ID_MULTI_SELECT_RECALL, EnhanceRisk.HIGH);
 		expectedRisk.put(QQEnhanceProfile.ID_ANTI_REVOKE, EnhanceRisk.HIGH);
 		expectedRisk.put(QQEnhanceProfile.ID_FLASH_PIC, EnhanceRisk.HIGH);
@@ -49,7 +48,6 @@ public class QQEnhanceCatalogTest {
 		expectedScope.put(QQEnhanceProfile.ID_AUTO_ORIGINAL, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_DOWNLOAD_REDIRECT, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, ProcessScope.MAIN);
-		expectedScope.put(QQEnhanceProfile.ID_PLUS_MENU, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_MULTI_SELECT_RECALL, ProcessScope.MAIN);
 		expectedScope.put(QQEnhanceProfile.ID_ANTI_REVOKE, ProcessScope.ALL);
 		expectedScope.put(QQEnhanceProfile.ID_FLASH_PIC, ProcessScope.MAIN);

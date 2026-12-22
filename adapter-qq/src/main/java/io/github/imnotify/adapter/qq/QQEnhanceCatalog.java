@@ -49,9 +49,6 @@ final class QQEnhanceCatalog {
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
 				QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT, EnhanceRisk.LOW, ProcessScope.MAIN,
 				ChatVoiceToTextHook::install);
-		add(out, ModuleSettings.KEY_QQ_ENHANCE_PLUS_MENU,
-				QQEnhanceProfile.ID_PLUS_MENU, EnhanceRisk.LOW, ProcessScope.MAIN,
-				PlusMenuEntryHook::install);
 		add(out, ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL,
 				QQEnhanceProfile.ID_MULTI_SELECT_RECALL, EnhanceRisk.HIGH, ProcessScope.MAIN,
 				MultiSelectRecallHook::install);

@@ -20,7 +20,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.imnotify.core.config.ModuleSettings;
 import io.github.imnotify.core.enhance.HookGuard;
 import io.github.imnotify.core.enhance.PluginContext;
 
@@ -40,7 +39,7 @@ final class PlusMenuEntryHook {
 
 	private PlusMenuEntryHook() {}
 
-	static void install(@NonNull PluginContext context, @NonNull String key) throws Throwable {
+	static void install(@NonNull PluginContext context) throws Throwable {
 		QQEnhanceSupport.requireSupported(context, QQEnhanceProfile.ID_PLUS_MENU);
 		final ClassLoader loader = context.classLoader();
 		final Class<?> dialogClass = Class.forName(
@@ -82,7 +81,6 @@ final class PlusMenuEntryHook {
 		XposedBridge.hookMethod(build, HookGuard.before(
 				QQEnhanceProfile.ID_PLUS_MENU, "conversation_plus_build",
 				context.failures(), param -> {
-					if (!ModuleSettings.readBoolean(context.preferences(), key)) return;
 					if (param.args.length < 4) return;
 					final Object original = param.args[1];
 					if (!(original instanceof List)) return;

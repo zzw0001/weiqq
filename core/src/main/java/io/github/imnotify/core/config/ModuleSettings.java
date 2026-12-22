@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 27;
+	public static final int CURRENT_SCHEMA_VERSION = 28;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -84,6 +84,7 @@ public final class ModuleSettings {
 
 	// QQ notification core (conservative defaults).
 	public static final String KEY_QQ_ENABLED = "QQDecorator.enabled";
+	public static final String KEY_QQ_VOICE_TRANSCRIBE = "QQDecorator.voice_auto_transcribe";
 	public static final String KEY_QQ_IMAGE_PREVIEW = "QQDecorator.image_preview";
 	public static final String PREF_QQ_IMAGE_WAIT_MS = "QQDecorator.image_preview_wait_ms";
 
@@ -106,7 +107,6 @@ public final class ModuleSettings {
 	public static final String KEY_QQ_ENHANCE_AUTO_ORIGINAL = "QQEnhance.auto_original_image";
 	public static final String KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT = "QQEnhance.download_redirect";
 	public static final String KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT = "QQEnhance.chat_voice_to_text";
-	public static final String KEY_QQ_ENHANCE_PLUS_MENU = "QQEnhance.plus_menu_entry";
 	public static final String KEY_QQ_ENHANCE_MULTI_SELECT_RECALL = "QQEnhance.multi_select_recall";
 	public static final String KEY_QQ_ENHANCE_ANTI_REVOKE = "QQEnhance.anti_revoke";
 	public static final String KEY_QQ_ENHANCE_FLASH_PIC = "QQEnhance.flash_pic";
@@ -131,7 +131,6 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
 			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
 			KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
-			KEY_QQ_ENHANCE_PLUS_MENU,
 			KEY_QQ_ENHANCE_MULTI_SELECT_RECALL,
 			KEY_QQ_ENHANCE_ANTI_REVOKE,
 			KEY_QQ_ENHANCE_FLASH_PIC,
@@ -179,6 +178,7 @@ public final class ModuleSettings {
 			KEY_WX_DISABLE_HOT_UPDATE,
 			KEY_WX_BLOCK_AUTO_BRIGHTNESS,
 			KEY_QQ_ENABLED,
+			KEY_QQ_VOICE_TRANSCRIBE,
 			KEY_QQ_IMAGE_PREVIEW,
 			KEY_QQ_ENHANCE_HIDE_QQ_SHOW,
 			KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION,
@@ -197,7 +197,6 @@ public final class ModuleSettings {
 			KEY_QQ_ENHANCE_AUTO_ORIGINAL,
 			KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
 			KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT,
-			KEY_QQ_ENHANCE_PLUS_MENU,
 			KEY_QQ_ENHANCE_MULTI_SELECT_RECALL,
 			KEY_QQ_ENHANCE_ANTI_REVOKE,
 			KEY_QQ_ENHANCE_FLASH_PIC,
@@ -213,7 +212,8 @@ public final class ModuleSettings {
 			"WeChatDecorator.show_last_reply",
 			"QQDecorator.quick_reply",
 			"QQDecorator.markdown",
-			"QQDecorator.swipe_to_read"
+			"QQDecorator.swipe_to_read",
+			"QQEnhance.plus_menu_entry"
 	};
 
 	private ModuleSettings() {}
@@ -232,7 +232,8 @@ public final class ModuleSettings {
 				|| KEY_QQ_ENHANCE_MULTI_SELECT_RECALL.equals(key)
 				|| KEY_QQ_ENHANCE_ANTI_REVOKE.equals(key)
 				|| KEY_QQ_ENHANCE_FLASH_PIC.equals(key)) return false;
-		if (KEY_VOICE_TRANSCRIBE.equals(key) || KEY_PRESERVE_EMOJI.equals(key)
+		if (KEY_VOICE_TRANSCRIBE.equals(key) || KEY_QQ_VOICE_TRANSCRIBE.equals(key)
+				|| KEY_PRESERVE_EMOJI.equals(key)
 				|| KEY_IMAGE_PREVIEW.equals(key) || KEY_QQ_IMAGE_PREVIEW.equals(key)) return true;
 		for (String candidate : WECHAT_ENHANCE_KEYS) if (candidate.equals(key)) return true;
 		for (String candidate : QQ_ENHANCE_KEYS) if (candidate.equals(key)) return true;
@@ -415,6 +416,8 @@ public final class ModuleSettings {
 		// Schema 17 introduces QQ settings; never overwrite a stored choice.
 		values.putIfAbsent(KEY_QQ_ENABLED, false);
 		values.putIfAbsent(KEY_QQ_IMAGE_PREVIEW, defaultValue(KEY_QQ_IMAGE_PREVIEW));
+		// Schema 28 introduces QQ notification voice transcription (default on).
+		if (schemaVersion < 28) values.putIfAbsent(KEY_QQ_VOICE_TRANSCRIBE, defaultValue(KEY_QQ_VOICE_TRANSCRIBE));
 		// Schema 19/20 introduce QQ enhancement switches; never overwrite a stored choice.
 		for (String key : QQ_ENHANCE_KEYS) values.putIfAbsent(key, defaultValue(key));
 		for (String key : QQ_SLIM_SIDEBAR_KEYS) values.putIfAbsent(key, defaultValue(key));
