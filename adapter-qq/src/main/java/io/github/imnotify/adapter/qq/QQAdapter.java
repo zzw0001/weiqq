@@ -322,7 +322,7 @@ public final class QQAdapter implements ImAdapter {
 					// Keep this notification as the latest record and clear older notifications from the
 					// same conversation.
 					mainHandler.postDelayed(() -> dismissStaleConversationNotifications(
-							appContext, mainHandler, notificationId, tag, conversationId), 150L);
+							appContext, mainHandler, notificationId, tag, conversationId), 50L);
 				});
 
 		final QQMediaProfile mediaProfile = (directReplySupported || imageSupported) && build != null
@@ -384,7 +384,7 @@ public final class QQAdapter implements ImAdapter {
 											NotificationEnhancer.CONVERSATION_EXTRA);
 							if (conversationId != null) {
 								mainHandler.postDelayed(() -> dismissStaleConversationNotifications(
-										appContext, mainHandler, id, tag, conversationId), 250L);
+										appContext, mainHandler, id, tag, conversationId), 100L);
 							}
 						}
 					} catch (Throwable failure) {
@@ -434,7 +434,7 @@ public final class QQAdapter implements ImAdapter {
 			copy.actions = null;
 			manager.notify(tag, notificationId, copy);
 			Log.i(TAG, "reply_notification_retry id=" + notificationId + " attempt=" + attempt);
-			final long delay = 200L + attempt * 200L;
+			final long delay = 80L + attempt * 80L;
 			handler.postDelayed(() -> dismissOwnedNotification(context, handler, notificationId, tag,
 					generation, attempt + 1), delay);
 		} catch (Throwable failure) {
