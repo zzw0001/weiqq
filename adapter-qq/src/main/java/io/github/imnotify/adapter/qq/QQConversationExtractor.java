@@ -153,6 +153,21 @@ final class QQConversationExtractor implements ConversationExtractor {
 					}
 				}
 			}
+			long lastSelfTime = 0L;
+			long latestPeerTime = 0L;
+			for (int i = 0; i < sorted.size(); i++) {
+				final long time = normalizedTime(sorted.get(i).msgTime, fallbackTime);
+				if (selfFlags.get(i)) {
+					if (time > lastSelfTime) lastSelfTime = time;
+				} else if (time > latestPeerTime) {
+					latestPeerTime = time;
+				}
+			}
+			// A self reply starts a new notification round: older messages from a previous
+			// round must not be carried into the next notification.
+			if (lastSelfTime > 0L && latestPeerTime > lastSelfTime) {
+				cutoff = Math.max(cutoff, lastSelfTime + 1L);
+			}
 			final String fallbackPeerName = displayTitle;
 			final List<NormalizedMessage> out = new ArrayList<>();
 			for (int i = 0; i < sorted.size(); i++) {
