@@ -59,6 +59,11 @@ final class QQConversationExtractor implements ConversationExtractor {
 			android.util.Log.d("ImNotify.QQ.Target", "extract_miss id=" + request.id + " tag=" + request.tag);
 			return base;
 		}
+		if (target.chatType == 2) {
+			// QQ group notifications are intentionally left exactly as QQ posts them.
+			android.util.Log.d("ImNotify.QQ.Target", "skip_group id=" + request.id);
+			return null;
+		}
 		android.util.Log.d("ImNotify.QQ.Target", "extract_hit id=" + request.id + " tag=" + request.tag
 				+ " chatType=" + target.chatType + " hasMessage=" + (target.msgUniqueId > 0));
 		final String conversationId = target.conversationKey();

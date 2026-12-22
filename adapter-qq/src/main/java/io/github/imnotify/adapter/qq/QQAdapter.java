@@ -511,6 +511,11 @@ public final class QQAdapter implements ImAdapter {
 						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) continue;
 				final String conversation = active.extras.getString(
 						NotificationEnhancer.CONVERSATION_EXTRA);
+				if (conversation != null && conversation.startsWith("qq|2|")) {
+					final long generation = active.extras.getLong(NotificationEnhancer.GENERATION_EXTRA, 0);
+					dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), generation, 0);
+					continue;
+				}
 				if (conversation == null || conversation.isEmpty()) {
 					if ((active.flags & FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY) != 0) {
 						dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), -1L, 0);
@@ -528,7 +533,8 @@ public final class QQAdapter implements ImAdapter {
 						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) continue;
 				final String conversation = active.extras.getString(
 						NotificationEnhancer.CONVERSATION_EXTRA);
-				if (conversation == null || conversation.isEmpty()) continue;
+				if (conversation == null || conversation.isEmpty()
+						|| conversation.startsWith("qq|2|")) continue;
 				final StatusBarNotification keep = newest.get(conversation);
 				if (keep == null || (keep.getId() == sbn.getId()
 						&& Objects.equals(keep.getTag(), sbn.getTag()))) continue;
