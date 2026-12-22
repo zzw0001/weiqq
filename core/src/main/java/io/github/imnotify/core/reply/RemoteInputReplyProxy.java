@@ -127,8 +127,9 @@ public final class RemoteInputReplyProxy {
 		String dedupeKey = key + ":" + input;
 		if (!recentSubmissions.add(dedupeKey)) return;
 		mainHandler.postDelayed(() -> recentSubmissions.remove(dedupeKey), DEDUPE_TTL_MS);
-		// One reply per action generation; a new notification update registers a fresh key.
-		pending.remove(key, reply);
+		// Keep the pending registration for this action generation: SystemUI may reuse the same
+		// notification action after the first local reply echo, so a second reply from the same
+		// notification must still dispatch instead of being silently dropped.
 		try {
 			reply.registration.dispatch(input, (dispatched, reason) -> {
 				if (listener != null) {
