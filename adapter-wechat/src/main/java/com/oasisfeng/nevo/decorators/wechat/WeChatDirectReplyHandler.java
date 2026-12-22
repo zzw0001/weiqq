@@ -61,10 +61,11 @@ final class WeChatDirectReplyHandler implements DirectReplyHandler {
 			final String resultKey = source != null && source.getResultKey() != null
 					? source.getResultKey() : WeChatReplyProfile.RESULT_KEY;
 			final Bundle inputExtras = source != null && source.getExtras() != null ? new Bundle(source.getExtras()) : null;
+			final CharSequence[] choices = new CharSequence[]{"好的", "收到"};
 			return new Registration() {
 				@Override public String resultKey() { return resultKey; }
 				@Override public CharSequence label() { return "回复"; }
-				@Override public CharSequence[] choices() { return null; }
+				@Override public CharSequence[] choices() { return choices; }
 				@Override public void dispatch(@NonNull CharSequence text, @NonNull ReplyCallback.Completion completion) {
 					try {
 						Context context = NevoDecoratorService.getAppContext();

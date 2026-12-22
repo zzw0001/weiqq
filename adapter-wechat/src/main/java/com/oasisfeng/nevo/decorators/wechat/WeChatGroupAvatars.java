@@ -10,9 +10,12 @@ import android.util.Log;
 
 import androidx.core.graphics.drawable.IconCompat;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -243,11 +246,27 @@ final class WeChatGroupAvatars {
 			}
 		} catch (Throwable ignored) {}
 		try {
-			final Bitmap local = WeChatAvatar.loadLocalAvatar(context, wxid);
-			if (local != null) {
+			final byte[] digest = MessageDigest.getInstance("MD5").digest(wxid.getBytes(StandardCharsets.UTF_8));
+			final char[] hex = new char[digest.length * 2];
+			for (int i = 0; i < digest.length; i++) {
+				hex[i * 2] = Character.forDigit((digest[i] >>> 4) & 0xf, 16);
+				hex[i * 2 + 1] = Character.forDigit(digest[i] & 0xf, 16);
+			}
+			final String md5 = new String(hex);
+			final File dataDir = context.getDataDir();
+			if (dataDir == null) return null;
+			final File[] dirs = new File(dataDir, "MicroMsg").listFiles();
+			if (dirs == null) return null;
+			for (File dir : dirs) {
+				if (!dir.isDirectory() || dir.getName().length() <= 20) continue;
+				final File avatarFile = new File(dir, "avatar/" + md5.substring(0, 2) + "/"
+						+ md5.substring(2, 4) + "/user_" + md5 + ".png");
+				if (!avatarFile.isFile()) continue;
+				final Bitmap bitmap = BitmapFactory.decodeFile(avatarFile.getAbsolutePath());
+				if (bitmap == null) continue;
 				final int size = Math.max(1, (int) (48 * context.getResources().getDisplayMetrics().density));
-				final Bitmap scaled = Bitmap.createScaledBitmap(local, size, size, true);
-				if (scaled != local) local.recycle();
+				final Bitmap scaled = Bitmap.createScaledBitmap(bitmap, size, size, true);
+				if (scaled != bitmap) bitmap.recycle();
 				return IconCompat.createWithBitmap(scaled);
 			}
 		} catch (Throwable ignored) {}

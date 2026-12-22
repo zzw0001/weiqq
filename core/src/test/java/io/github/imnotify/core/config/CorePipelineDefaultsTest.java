@@ -13,7 +13,7 @@ public class CorePipelineDefaultsTest {
 	@Test public void corePipelineAndLegacyLargeFlagStayConservativeByDefault() {
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_CORE_PIPELINE));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW_LARGE));
-		assertEquals(27, ModuleSettings.CURRENT_SCHEMA_VERSION);
+		assertEquals(26, ModuleSettings.CURRENT_SCHEMA_VERSION);
 	}
 
 	@Test public void schema17MigrationAddsCorePipelineFalseWithoutOverwritingChoice() {

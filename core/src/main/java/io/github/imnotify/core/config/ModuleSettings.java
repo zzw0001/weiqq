@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 27;
+	public static final int CURRENT_SCHEMA_VERSION = 26;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -27,6 +27,7 @@ public final class ModuleSettings {
 
 	// WeChat (names preserved from NevolutionXposed 3.9.0 / schema 16).
 	public static final String KEY_ENABLED = "WeChatDecorator.enabled";
+	public static final String KEY_QUICK_REPLY = "WeChatDecorator.quick_reply";
 	public static final String KEY_VOICE_TRANSCRIBE = "WeChatDecorator.voice_auto_transcribe";
 	public static final String KEY_PHYSICAL_KEYBOARD_ENTER_IME = "WeChatDecorator.physical_keyboard_enter_ime";
 	public static final String KEY_CLAWBOT_FORWARD = "WeChatDecorator.clawbot_forward";
@@ -150,6 +151,7 @@ public final class ModuleSettings {
 
 	public static final String[] BOOLEAN_KEYS = {
 			KEY_ENABLED,
+			KEY_QUICK_REPLY,
 			KEY_IMAGE_PREVIEW,
 			KEY_IMAGE_PREVIEW_LARGE,
 			KEY_MARKDOWN,
@@ -206,7 +208,6 @@ public final class ModuleSettings {
 
 	private static final String[] OBSOLETE_KEYS = {
 			"WeChatDecorator.miui_fix",
-			"WeChatDecorator.quick_reply",
 			"MIUIDecorator.enabled",
 			"MediaDecorator.enabled",
 			"WeChatDecorator.hide_expanded_app_name",
@@ -219,7 +220,7 @@ public final class ModuleSettings {
 	private ModuleSettings() {}
 
 	public static boolean defaultValue(@Nullable String key) {
-		if (KEY_ENABLED.equals(key) || KEY_VOICE_TRANSCRIBE.equals(key)) return true;
+		if (KEY_ENABLED.equals(key) || KEY_VOICE_TRANSCRIBE.equals(key) || KEY_QUICK_REPLY.equals(key)) return true;
 		if (KEY_QQ_ENHANCE_PLUS_MENU.equals(key)) return true;
 		if (KEY_WX_SLIM_ME_MOMENTS.equals(key) || KEY_WX_SLIM_ME_FINDER.equals(key)
 				|| KEY_WX_SLIM_ME_CARDS.equals(key) || KEY_WX_SLIM_ME_EMOJI.equals(key)) return true;

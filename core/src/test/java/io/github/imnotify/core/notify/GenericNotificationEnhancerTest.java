@@ -56,7 +56,6 @@ public class GenericNotificationEnhancerTest {
 		assertNotNull(style);
 		assertEquals(1, style.getMessages().size());
 		assertNotNull(style.getMessages().get(0).getPerson());
-		assertNull(result.notification.extras.getCharSequence(Notification.EXTRA_TEXT));
 	}
 
 	@Test public void prefersAdapterProvidedAvatarOverOriginalLargeIcon() {

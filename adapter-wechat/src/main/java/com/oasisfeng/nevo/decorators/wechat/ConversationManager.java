@@ -151,10 +151,7 @@ class ConversationManager {
 		view.setType(decision.type);
 		if (resolveTalker) {
 			final long generation = ++cached.resolutionGeneration;
-			view.onTalkerResolved = key -> {
-				view.key = key;
-				acceptTalker(cached, generation, key);
-			};
+			view.onTalkerResolved = key -> acceptTalker(cached, generation, key);
 		}
 		return view;
 	}
