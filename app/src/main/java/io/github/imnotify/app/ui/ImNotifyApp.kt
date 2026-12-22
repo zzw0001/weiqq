@@ -741,7 +741,7 @@ private fun AboutScreen() {
 					Column(Modifier.weight(1f)) {
 						Text("WQ", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
 						Spacer(Modifier.height(2.dp))
-						Text("版本 0.1.0", color = c.textSecondary, fontSize = 12.sp)
+						Text("版本 ${io.github.imnotify.app.BuildConfig.VERSION_NAME}", color = c.textSecondary, fontSize = 12.sp)
 					}
 				}
 				Spacer(Modifier.height(12.dp))
