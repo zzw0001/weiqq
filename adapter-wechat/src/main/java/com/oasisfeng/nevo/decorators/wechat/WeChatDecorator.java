@@ -167,11 +167,9 @@ public class WeChatDecorator extends NevoDecoratorService {
 			mImagePreviewEnabled = io.github.imnotify.core.config.ModuleSettings.readBoolean(
 					pref, io.github.imnotify.core.config.ModuleSettings.KEY_IMAGE_PREVIEW);
 			mActive = true;
-			// Use only locally available thumbnails/mid-images observed from WeChat's own thumbnail
-			// pipeline. Actively invoking WeChat's image download service can race with WeChat's
-			// notification refresh on OriginOS and leave the image notification dismissed; keep the
-			// downloader disabled so the notification always stays and still shows a local preview.
-			mImagePreviewLargeEnabled = false;
+			// Requirement: when image preview is enabled, automatically try the normal compressed image
+			// (never the original) within the configured timeout. The legacy separate opt-in key is ignored.
+			mImagePreviewLargeEnabled = mImagePreviewEnabled;
 			mMarkdownEnabled = pref.getBoolean(io.github.imnotify.core.config.ModuleSettings.KEY_MARKDOWN, false);
 			Log.i("WeChat.Markdown", "source=markdown_settings enabled=" + mMarkdownEnabled);
 			imagePreviews.setLargePreviewEnabled(mImagePreviewLargeEnabled);
