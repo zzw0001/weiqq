@@ -91,7 +91,16 @@ public final class WeChatHookInstaller {
 		sSystemUiHooksInstalled = true;
 		final SharedPreferences pref = ctx.preferences;
 		final ModuleSettings.StartupFlags flags = ModuleSettings.readStartupFlags(pref);
-		installFrameworkRenderHooks(ctx, flags, pref);
+		final boolean qqEnabled = pref != null
+				&& ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED);
+		if (!flags.notification() && qqEnabled) {
+			// Same appearance hooks serve WeChat conversation cards and QQ image cards; install even
+			// when WeChat is disabled but QQ is enabled.
+			io.github.imnotify.core.render.AppearanceHooks.install(
+					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED),
+					ctx.processName, WeChatHookInstaller::deoptimize, new WeChatAppearanceTransform());
+		}
+		if (flags.markdown()) installFrameworkRenderHooks(ctx, flags, pref);
 	}
 
 	/** Core framework hooks, installed in both WeChat and SystemUI processes for module-owned cards. */
@@ -105,7 +114,8 @@ public final class WeChatHookInstaller {
 		}
 		if (flags.notification()) {
 			io.github.imnotify.core.render.AppearanceHooks.install(
-					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_ENABLED),
+					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_ENABLED)
+							|| ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED),
 					ctx.processName, WeChatHookInstaller::deoptimize, new WeChatAppearanceTransform());
 		}
 	}
