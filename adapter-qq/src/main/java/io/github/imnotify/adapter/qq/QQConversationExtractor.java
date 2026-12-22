@@ -1,10 +1,14 @@
 package io.github.imnotify.adapter.qq;
 
+import android.app.Notification;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.github.imnotify.core.model.ConversationSnapshot;
 import io.github.imnotify.core.model.ImageQuality;
@@ -26,7 +30,12 @@ import io.github.imnotify.core.notify.StandardConversationExtractor;
 final class QQConversationExtractor implements ConversationExtractor {
 	static final String MESSAGE_ID_PREFIX = "qqmsg|";
 	private static final int HISTORY_LIMIT = 6;
+	private static final int HISTORY_FETCH_LIMIT = 10;
 	private static final long HISTORY_TIMEOUT_MS = 180L;
+	private static final long RECENT_WINDOW_MS = 15L * 60L * 1000L;
+	private static final long DUPLICATE_WINDOW_MS = 5_000L;
+	private static final Pattern UNREAD_SUFFIX = Pattern.compile(
+			"\\s*[（(]\\s*(\\d+)\\s*条[^()（）]*[)）]\\s*$");
 	private static final ReplyCallback NO_OP = (conversationId, text, completion) -> completion.onResult(false, "unused");
 	private final StandardConversationExtractor delegate;
 	@Nullable private final QQKernelBridge bridge;
@@ -53,6 +62,15 @@ final class QQConversationExtractor implements ConversationExtractor {
 		android.util.Log.d("ImNotify.QQ.Target", "extract_hit id=" + request.id + " tag=" + request.tag
 				+ " chatType=" + target.chatType + " hasMessage=" + (target.msgUniqueId > 0));
 		final String conversationId = target.conversationKey();
+		CharSequence rawTitle = null;
+		if (request.notification != null && request.notification.extras != null) {
+			rawTitle = request.notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+		}
+		final int unreadCount = parseUnreadCount(rawTitle != null ? rawTitle : base.title());
+		String displayTitle = target.title != null && !target.title.isEmpty()
+				? cleanTitle(target.title) : cleanTitle(base.title());
+		if (displayTitle.isEmpty()) displayTitle = base.title();
+		final boolean group = base.isGroup() || target.chatType == 2;
 		final List<NormalizedMessage> source = base.messages();
 		final List<NormalizedMessage> messages = new ArrayList<>(source.size());
 		for (int i = 0; i < source.size(); i++) {
@@ -64,6 +82,10 @@ final class QQConversationExtractor implements ConversationExtractor {
 			final boolean image = message.kind() == NormalizedMessage.Kind.IMAGE
 					|| StandardConversationExtractor.isImagePlaceholder(text)
 					|| (message.image() != null && message.image().isPresent());
+			Sender sender = message.sender();
+			if (!sender.self && !group && !displayTitle.isEmpty()) {
+				sender = new Sender(sender.id, displayTitle, false);
+			}
 			if (image) {
 				final ImageRef existing = message.image();
 				final String remoteId = target.msgUniqueId > 0 ? Long.toString(target.msgUniqueId)
@@ -76,21 +98,23 @@ final class QQConversationExtractor implements ConversationExtractor {
 						existing == null ? 0 : existing.height(),
 						existing == null ? 0 : existing.sizeBytes(),
 						remoteId, conversationId, ImageQuality.UNKNOWN);
-				messages.add(new NormalizedMessage(conversationId, messageId, message.sender(), text,
+				messages.add(new NormalizedMessage(conversationId, messageId, sender, text,
 						message.timestamp(), NormalizedMessage.Kind.IMAGE, ref,
 						message.firstAppearance(), true));
 			} else {
-				messages.add(new NormalizedMessage(conversationId, messageId, message.sender(), text,
+				messages.add(new NormalizedMessage(conversationId, messageId, sender, text,
 						message.timestamp(), message.kind(), message.image(),
 						message.firstAppearance(), message.placeholderForImage()));
 			}
 		}
-		return new ConversationSnapshot(base.appId(), conversationId, base.title(), base.isGroup(),
-				base.self(), enrichWithRecentHistory(messages, base, target, conversationId), NO_OP, "回复", true);
+		return new ConversationSnapshot(base.appId(), conversationId, displayTitle, group,
+				base.self(), enrichWithRecentHistory(messages, base, target, conversationId,
+						displayTitle, unreadCount), NO_OP, "回复", true);
 	}
 
 	private List<NormalizedMessage> enrichWithRecentHistory(List<NormalizedMessage> current,
-			ConversationSnapshot base, QQNotificationTargetStore.Target target, String conversationId) {
+			ConversationSnapshot base, QQNotificationTargetStore.Target target, String conversationId,
+			String displayTitle, int unreadCount) {
 		if (bridge == null || !bridge.isAvailable() || current.isEmpty()) {
 			return current;
 		}
@@ -99,7 +123,7 @@ final class QQConversationExtractor implements ConversationExtractor {
 					bridge.createContact(target.chatType, target.peerUid, target.guildId);
 			if (contact == null) return current;
 			final List<QQKernelBridge.MessageInfo> recent =
-					bridge.findLatestMessages(contact, HISTORY_LIMIT, HISTORY_TIMEOUT_MS);
+					bridge.findLatestMessages(contact, HISTORY_FETCH_LIMIT, HISTORY_TIMEOUT_MS);
 			if (recent.isEmpty()) return current;
 			final List<QQKernelBridge.MessageInfo> sorted = new ArrayList<>(recent);
 			sorted.sort((left, right) -> {
@@ -108,55 +132,112 @@ final class QQConversationExtractor implements ConversationExtractor {
 				return Long.compare(left.msgId, right.msgId);
 			});
 			final String selfUid = bridge.currentSelfUid();
-			final String fallbackPeerName = target.title != null && !target.title.isEmpty()
-					? target.title : base.title();
-			final List<NormalizedMessage> out = new ArrayList<>();
+			final long fallbackTime = current.get(current.size() - 1).timestamp();
+			final List<Boolean> selfFlags = new ArrayList<>(sorted.size());
+			long latestTime = fallbackTime;
 			for (QQKernelBridge.MessageInfo message : sorted) {
+				final boolean self = isSelfMessage(message, selfUid, target);
+				selfFlags.add(self);
+				final long timestamp = normalizedTime(message.msgTime, fallbackTime);
+				if (timestamp > latestTime) latestTime = timestamp;
+			}
+			long cutoff = latestTime - RECENT_WINDOW_MS;
+			if (unreadCount > 0) {
+				int seen = 0;
+				for (int i = sorted.size() - 1; i >= 0; i--) {
+					if (selfFlags.get(i)) continue;
+					seen++;
+					if (seen == unreadCount) {
+						cutoff = normalizedTime(sorted.get(i).msgTime, fallbackTime);
+						break;
+					}
+				}
+			}
+			final String fallbackPeerName = displayTitle;
+			final List<NormalizedMessage> out = new ArrayList<>();
+			for (int i = 0; i < sorted.size(); i++) {
+				final QQKernelBridge.MessageInfo message = sorted.get(i);
+				final long timestamp = normalizedTime(message.msgTime, fallbackTime);
+				if (timestamp < cutoff) continue;
 				final String text = bridge.textContent(message);
 				if (text == null || text.isEmpty()) continue;
 				final String senderUid = message.senderUid;
-				final boolean self;
-				if (selfUid != null && !selfUid.isEmpty()) {
-					self = selfUid.equals(senderUid);
-				} else if (target.chatType == 1) {
-					self = !senderUid.isEmpty() && !senderUid.equals(target.peerUid);
-				} else {
-					self = false;
-				}
+				final boolean self = selfFlags.get(i);
 				final String displayName = message.senderName.isEmpty()
 						? fallbackPeerName : message.senderName;
 				final Sender sender = self ? base.self()
 						: new Sender(senderUid.isEmpty() ? target.peerUid : senderUid,
 								displayName, false);
-				final long timestamp = message.msgTime > 0
-						? (message.msgTime < 100_000_000_000L ? message.msgTime * 1000L : message.msgTime)
-						: current.get(current.size() - 1).timestamp();
 				out.add(new NormalizedMessage(conversationId, qqMessageId(message.msgId),
 						sender, text, timestamp, NormalizedMessage.Kind.TEXT, null, true, false));
+			}
+			final NormalizedMessage latest = current.get(current.size() - 1);
+			int latestIndex = findDuplicate(out, latest);
+			if (latestIndex < 0) out.add(latest);
+			else if (latest.kind() == NormalizedMessage.Kind.IMAGE || latest.hasImageSource()) {
+				out.set(latestIndex, latest);
 			}
 			if (out.isEmpty()) return current;
 			if (BuildConfig.DEBUG) {
 				int selfCount = 0;
 				for (NormalizedMessage item : out) if (item.sender().self) selfCount++;
 				android.util.Log.i("ImNotify.QQ.Target", "history_used size=" + out.size()
-						+ " self=" + selfCount);
-			}
-			final NormalizedMessage latest = current.get(current.size() - 1);
-			int latestIndex = -1;
-			for (int i = 0; i < out.size(); i++) {
-				if (out.get(i).messageId().equals(latest.messageId())) {
-					latestIndex = i;
-					break;
-				}
-			}
-			if (latestIndex < 0) out.add(latest);
-			else if (latest.kind() == NormalizedMessage.Kind.IMAGE || latest.hasImageSource()) {
-				out.set(latestIndex, latest);
+						+ " self=" + selfCount + " unread=" + unreadCount);
 			}
 			while (out.size() > HISTORY_LIMIT) out.remove(0);
 			return out;
 		} catch (Throwable failure) {
 			return current;
+		}
+	}
+
+	private static int findDuplicate(@NonNull List<NormalizedMessage> messages,
+			@NonNull NormalizedMessage latest) {
+		for (int i = 0; i < messages.size(); i++) {
+			if (messages.get(i).messageId().equals(latest.messageId())) return i;
+		}
+		if (messages.isEmpty()) return -1;
+		final int last = messages.size() - 1;
+		final NormalizedMessage candidate = messages.get(last);
+		if (candidate.sender().self == latest.sender().self
+				&& candidate.text().equals(latest.text())
+				&& Math.abs(candidate.timestamp() - latest.timestamp()) <= DUPLICATE_WINDOW_MS) {
+			return last;
+		}
+		return -1;
+	}
+
+	private static boolean isSelfMessage(QQKernelBridge.MessageInfo message, @Nullable String selfUid,
+			QQNotificationTargetStore.Target target) {
+		final String senderUid = message.senderUid;
+		if (selfUid != null && !selfUid.isEmpty()) return selfUid.equals(senderUid);
+		if (target.chatType == 1) {
+			return !senderUid.isEmpty() && !senderUid.equals(target.peerUid);
+		}
+		return false;
+	}
+
+	private static long normalizedTime(long msgTime, long fallback) {
+		if (msgTime <= 0) return fallback;
+		return msgTime < 100_000_000_000L ? msgTime * 1000L : msgTime;
+	}
+
+	private static int parseUnreadCount(@Nullable CharSequence title) {
+		if (title == null) return 0;
+		try {
+			final Matcher matcher = UNREAD_SUFFIX.matcher(title);
+			if (!matcher.find()) return 0;
+			return Integer.parseInt(matcher.group(1));
+		} catch (Throwable failure) {
+			return 0;
+		}
+	}
+
+	@NonNull private static String cleanTitle(@NonNull String title) {
+		try {
+			return UNREAD_SUFFIX.matcher(title).replaceFirst("").trim();
+		} catch (Throwable failure) {
+			return title;
 		}
 	}
 
