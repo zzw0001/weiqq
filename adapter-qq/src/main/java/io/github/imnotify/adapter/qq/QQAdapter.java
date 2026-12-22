@@ -5,6 +5,9 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -16,6 +19,7 @@ import com.oasisfeng.nevo.xposed.compat.XposedHelpers;
 
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.imnotify.core.adapter.AdapterContext;
@@ -308,7 +312,15 @@ public final class QQAdapter implements ImAdapter {
 	private void installNotifyHook(AdapterContext context, Context appContext, String processName,
 			BuildId build, boolean directReplySupported, boolean imageSupported) {
 		final DirectReplyHandler replyHandler = new QQDirectReplyHandler(context);
-		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID, null);
+		final Handler mainHandler = new Handler(Looper.getMainLooper());
+		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID,
+				(notificationId, tag, generation, conversationId, messageId, text, dispatched) -> {
+					if (!dispatched) return;
+					// After a successful direct reply, dismiss the notification that produced it.
+					// The generation guard keeps a newer notification with the same id alive.
+					mainHandler.postDelayed(() -> cancelRepliedNotification(
+							appContext, notificationId, tag, generation), 120L);
+				});
 
 		final QQMediaProfile mediaProfile = (directReplySupported || imageSupported) && build != null
 				? QQMediaProfile.forVersion(build.versionName, build.versionCode) : null;
@@ -379,6 +391,28 @@ public final class QQAdapter implements ImAdapter {
 
 	@Override @Nullable public NotificationEnhancer notificationEnhancer(@NonNull AdapterContext context) {
 		return enhancer;
+	}
+
+	private static void cancelRepliedNotification(@NonNull Context context, int notificationId,
+			@Nullable String tag, long generation) {
+		try {
+			final NotificationManager manager = context.getSystemService(NotificationManager.class);
+			if (manager == null) return;
+			for (StatusBarNotification sbn : manager.getActiveNotifications()) {
+				if (sbn.getId() != notificationId || !Objects.equals(tag, sbn.getTag())) continue;
+				final Notification active = sbn.getNotification();
+				if (active != null && active.extras != null
+						&& active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)
+						&& active.extras.getLong(NotificationEnhancer.GENERATION_EXTRA, 0) == generation) {
+					manager.cancel(tag, notificationId);
+					Log.i(TAG, "reply_notification_dismissed id=" + notificationId);
+				}
+				return;
+			}
+		} catch (Throwable failure) {
+			Log.w(TAG, "reply_notification_dismiss_failed type="
+					+ failure.getClass().getSimpleName());
+		}
 	}
 
 	@Override @Nullable public ImagePreviewProvider imagePreviewProvider(@NonNull AdapterContext context) {

@@ -81,7 +81,7 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 			if (latest == null) return EnhancementResult.passthrough();
 
 			long generation = generations.incrementAndGet();
-			Notification.Action replyAction = createReplyAction(request, snapshot, latest, original);
+			Notification.Action replyAction = createReplyAction(request, snapshot, latest, original, generation);
 			Notification built = build(request.context, original, snapshot, generation, replyAction, null, null);
 			if (built == null) return EnhancementResult.passthrough();
 
@@ -96,13 +96,13 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 
 	@Nullable
 	private Notification.Action createReplyAction(EnhancementRequest request, ConversationSnapshot snapshot,
-			NormalizedMessage latest, Notification original) {
+			NormalizedMessage latest, Notification original, long generation) {
 		if (!snapshot.isReplyAvailable() || replyHandler == null || replyProxy == null) return null;
 		if (!replyHandler.isAvailable(latest)) return null;
 		DirectReplyHandler.Registration registration = replyHandler.prepare(snapshot, latest, original);
 		if (registration == null) return null;
-		Notification.Action action = replyProxy.createAction(request.id, snapshot.conversationId(),
-				latest.messageId(), registration);
+		Notification.Action action = replyProxy.createAction(request.id, request.tag,
+				snapshot.conversationId(), latest.messageId(), generation, registration);
 		return action;
 	}
 

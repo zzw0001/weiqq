@@ -42,7 +42,8 @@ public final class RemoteInputReplyProxy {
 		 * Called on the main thread after a reply was dispatched.
 		 * @param dispatched local dispatch success, not network delivery.
 		 */
-		void onReplyFinished(int notificationId, @NonNull String conversationId, @NonNull String messageId,
+		void onReplyFinished(int notificationId, @Nullable String tag, long generation,
+				@NonNull String conversationId, @NonNull String messageId,
 				@NonNull CharSequence text, boolean dispatched);
 	}
 
@@ -66,9 +67,18 @@ public final class RemoteInputReplyProxy {
 	@NonNull
 	public Notification.Action createAction(int notificationId, @NonNull String conversationId,
 			@NonNull String messageId, @NonNull DirectReplyHandler.Registration registration) {
+		return createAction(notificationId, null, conversationId, messageId, 0L, registration);
+	}
+
+	/** Builds a reply action with the notification tag and generation for stable post-reply updates. */
+	@NonNull
+	public Notification.Action createAction(int notificationId, @Nullable String tag,
+			@NonNull String conversationId, @NonNull String messageId, long generation,
+			@NonNull DirectReplyHandler.Registration registration) {
 		ensureRegistered();
 		String key = notificationId + "|" + messageId + "|" + sequence.incrementAndGet();
-		pending.put(key, new PendingReply(notificationId, conversationId, messageId, registration));
+		pending.put(key, new PendingReply(notificationId, tag, generation, conversationId,
+				messageId, registration));
 		while (pending.size() > 128) {
 			String oldest = pending.keySet().iterator().next();
 			if (oldest.equals(key)) break;
@@ -124,8 +134,9 @@ public final class RemoteInputReplyProxy {
 				if (listener != null) {
 					mainHandler.post(() -> {
 						try {
-							listener.onReplyFinished(reply.notificationId, reply.conversationId,
-									reply.messageId, input, dispatched);
+							listener.onReplyFinished(reply.notificationId, reply.tag,
+									reply.generation, reply.conversationId, reply.messageId,
+									input, dispatched);
 						} catch (RuntimeException ignored) {}
 					});
 				}
@@ -147,13 +158,18 @@ public final class RemoteInputReplyProxy {
 
 	private static final class PendingReply {
 		final int notificationId;
+		@Nullable final String tag;
+		final long generation;
 		final String conversationId;
 		final String messageId;
 		final DirectReplyHandler.Registration registration;
 
-		PendingReply(int notificationId, String conversationId, String messageId,
+		PendingReply(int notificationId, @Nullable String tag, long generation,
+				String conversationId, String messageId,
 				DirectReplyHandler.Registration registration) {
 			this.notificationId = notificationId;
+			this.tag = tag;
+			this.generation = generation;
 			this.conversationId = conversationId;
 			this.messageId = messageId;
 			this.registration = registration;
