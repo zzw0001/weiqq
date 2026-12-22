@@ -92,6 +92,7 @@ public class WeChatDecorator extends NevoDecoratorService {
 		private final WeChatReadEvents readEvents = new WeChatReadEvents();
 		private final WeChatRecallEvents recallEvents = new WeChatRecallEvents();
 		private final WeChatAvatar avatars = new WeChatAvatar();
+		private final WeChatGroupAvatars groupAvatars = new WeChatGroupAvatars();
 		static final String PREF_VOICE = "WeChatDecorator.voice_auto_transcribe";
 		private static final String PREF_QUICK_REPLY = "WeChatDecorator.quick_reply";
 		private final WeChatVoiceAdapter voiceAdapter = new WeChatVoiceAdapter();
@@ -124,6 +125,7 @@ public class WeChatDecorator extends NevoDecoratorService {
 		public void onPackageReady(ClassLoader classLoader) {
 			if (mVoiceAutoTranscribeEnabled) voiceAdapter.install(getAppContext(), classLoader);
 			avatars.initialize(getAppContext(), classLoader);
+			groupAvatars.install(getAppContext(), classLoader);
 			readEvents.install(getAppContext(), classLoader, this::captureRead);
 			recallEvents.install(getAppContext(), classLoader, this::onRecalled,
 					PROFILE_SELECTOR, mProfileCache);
@@ -716,6 +718,7 @@ public class WeChatDecorator extends NevoDecoratorService {
 			final List<Notification> archive = getArchivedNotifications(id);
 			final MessagingStyle messaging = mMessagingBuilder.buildConversation(conversation, id, n, archive, originalCar);
 			if (messaging == null) return Decorating.Unprocessed;
+			if (is_group_chat) applyGroupMemberIcons(messaging, conversation, nm, tag, id);
 			final List<MessagingStyle.Message> messages = messaging.getMessages();
 			if (messages.isEmpty()) {
 				if (extras.getBoolean(NotificationMessages.RECALL_PROMPT)) {
@@ -776,6 +779,145 @@ public class WeChatDecorator extends NevoDecoratorService {
 				}
 			}
 			return Decorating.Processed;
+		}
+
+		private static final char GROUP_SENDER_KEY_MARK = '\u0001';
+		private static final String GROUP_HIDDEN_EXTRA = "imnotify.group.hidden";
+		private static volatile IconCompat sGroupHiddenIcon;
+
+		private static IconCompat groupHiddenIcon() {
+			IconCompat icon = sGroupHiddenIcon;
+			if (icon == null) {
+				final android.graphics.Bitmap blank = android.graphics.Bitmap.createBitmap(
+						1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+				sGroupHiddenIcon = icon = IconCompat.createWithBitmap(blank);
+			}
+			return icon;
+		}
+
+		private static String groupSenderBase(androidx.core.app.Person person) {
+			String base = person.getKey();
+			if (base == null || base.isEmpty()) {
+				base = person.getName() == null ? "member" : person.getName().toString();
+			}
+			final int mark = base.indexOf(GROUP_SENDER_KEY_MARK);
+			if (mark >= 0) base = base.substring(0, mark);
+			return base.isEmpty() ? "member" : base;
+		}
+
+		/**
+		 * Group rows show the member's real avatar instead of a name-letter placeholder. Each
+		 * message gets its own sender key: Android/OriginOS groups consecutive messages from the
+		 * same Person and positions the group avatar across the whole block (between two lines).
+		 * A per-message key keeps one line per group so the avatar is aligned with that line.
+		 * Consecutive messages from the same member after the first hide both the repeated name
+		 * and avatar, matching the native group-chat digest layout.
+		 *
+		 * Cached icons are applied immediately; a cold room triggers one bounded background
+		 * lookup that silently reposts the same conversation card when icons arrive.
+		 */
+		private void applyGroupMemberIcons(MessagingStyle messaging, Conversation conversation,
+				NotificationManager nm, String tag, int id) {
+			final String roomId = conversation.key;
+			final boolean hasRoom = roomId != null && roomId.endsWith("@chatroom");
+			final boolean lookup = hasRoom && groupAvatars.available();
+			final List<MessagingStyle.Message> messages = messaging.getMessages();
+			boolean missing = false;
+			String previousBase = null;
+			for (int i = 0; i < messages.size(); i++) {
+				final MessagingStyle.Message message = messages.get(i);
+				final androidx.core.app.Person person = message.getPerson();
+				if (person == null) {
+					previousBase = null;
+					continue;
+				}
+				final String base = groupSenderBase(person);
+				final boolean repeated = base.equals(previousBase);
+				previousBase = base;
+				final boolean wasHidden = message.getExtras().getBoolean(GROUP_HIDDEN_EXTRA, false);
+				if (repeated) {
+					final MessagingStyle.Message replacement = new MessagingStyle.Message(
+							message.getText(), message.getTimestamp(),
+							groupSenderPerson(person, groupHiddenIcon(), i, "", true));
+					copyMessageContent(message, replacement);
+					replacement.getExtras().putBoolean(GROUP_HIDDEN_EXTRA, true);
+					messages.set(i, replacement);
+					continue;
+				}
+				IconCompat icon = lookup ? groupAvatars.iconFor(roomId, base) : null;
+				if (icon == null && !wasHidden) icon = person.getIcon();
+				if (lookup && icon == null) missing = true;
+				final String displayName = person.getName() != null && person.getName().length() > 0
+						? person.getName().toString() : base;
+				final MessagingStyle.Message replacement = new MessagingStyle.Message(
+						message.getText(), message.getTimestamp(),
+						groupSenderPerson(person, icon, i, displayName, false));
+				copyMessageContent(message, replacement);
+				replacement.getExtras().remove(GROUP_HIDDEN_EXTRA);
+				messages.set(i, replacement);
+			}
+			if (missing) groupAvatars.requestAsync(roomId, () -> repostGroupMemberIcons(nm, tag, id, roomId));
+		}
+
+		private static void copyMessageContent(MessagingStyle.Message from, MessagingStyle.Message to) {
+			if (from.getDataMimeType() != null) to.setData(from.getDataMimeType(), from.getDataUri());
+			to.getExtras().putAll(from.getExtras());
+		}
+
+		/**
+		 * Clones a member Person with a unique per-message key. Consecutive rows from the same
+		 * member pass a blank name and transparent icon so they read as continuation lines.
+		 */
+		private static androidx.core.app.Person groupSenderPerson(androidx.core.app.Person original,
+				IconCompat icon, int index, String displayName, boolean hidden) {
+			final String base = groupSenderBase(original);
+			final androidx.core.app.Person.Builder builder = new androidx.core.app.Person.Builder()
+					.setName(displayName).setKey(base + GROUP_SENDER_KEY_MARK + index)
+					.setUri(original.getUri()).setBot(original.isBot()).setImportant(original.isImportant());
+			final IconCompat actual = icon != null ? icon : original.getIcon();
+			if (actual != null) builder.setIcon(actual);
+			return builder.build();
+		}
+
+		private synchronized void repostGroupMemberIcons(NotificationManager nm, String tag, int id, String roomId) {
+			if (!mActive || isDisabled() || !groupAvatars.available()) return;
+			final Notification latest = getArchivedNotification(id);
+			if (latest == null || !latest.extras.getBoolean(NotificationMessages.STORED)) return;
+			if (!roomId.equals(latest.extras.getString(NotificationMessages.KEY))) return;
+			final Notification copy = latest.clone();
+			final MessagingStyle messaging = MessagingStyle.extractMessagingStyleFromNotification(copy);
+			if (messaging == null || !messaging.isGroupConversation()) return;
+			boolean changed = false;
+			final List<MessagingStyle.Message> messages = messaging.getMessages();
+			for (int i = 0; i < messages.size(); i++) {
+				final MessagingStyle.Message message = messages.get(i);
+				final androidx.core.app.Person person = message.getPerson();
+				if (person == null || message.getExtras().getBoolean(GROUP_HIDDEN_EXTRA, false)) continue;
+				if (person.getIcon() != null) continue;
+				final String base = groupSenderBase(person);
+				final IconCompat icon = groupAvatars.iconFor(roomId, base);
+				if (icon == null) continue;
+				final String displayName = person.getName() != null && person.getName().length() > 0
+						? person.getName().toString() : base;
+				final androidx.core.app.Person withIcon = groupSenderPerson(person, icon, i, displayName, false);
+				final MessagingStyle.Message replacement = new MessagingStyle.Message(
+						message.getText(), message.getTimestamp(), withIcon);
+				copyMessageContent(message, replacement);
+				replacement.getExtras().remove(GROUP_HIDDEN_EXTRA);
+				messages.set(i, replacement);
+				changed = true;
+			}
+			if (!changed) return;
+			NotificationMessages.flatIntoExtras(messaging, copy.extras);
+			final Notification result = Notification.Builder.recoverBuilder(getAppContext(), copy)
+					.setOnlyAlertOnce(true).build();
+			markActionsSerialized(result);
+			cache(id, result);
+			final Notification previous = bypassingPost;
+			bypassingPost = result;
+			try { nm.notify(tag, id, result); }
+			finally { bypassingPost = previous; }
+			if (BuildConfig.DEBUG) Log.d("WeChat.Avatar", "source=group_icons_posted");
 		}
 
 		private NotificationChannel migrate(NotificationManager nm, final String old_id, final String new_id, final String new_name) {
