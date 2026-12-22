@@ -63,6 +63,7 @@ public final class QQAdapter implements ImAdapter {
 
 	private final QQVersionSupport versionSupport = new QQVersionSupport();
 	private final AtomicBoolean installed = new AtomicBoolean();
+	private final AtomicBoolean restartHookInstalled = new AtomicBoolean();
 	private final AtomicBoolean secondaryInstalled = new AtomicBoolean();
 	private final AtomicBoolean targetHooksInstalled = new AtomicBoolean();
 	private volatile AdapterContext adapterContext;
@@ -81,6 +82,7 @@ public final class QQAdapter implements ImAdapter {
 	@Override public void install(@NonNull AdapterContext context) {
 		if (!installed.compareAndSet(false, true)) return;
 		adapterContext = context;
+		installRestartHook(context);
 		if (context.preferences == null
 				|| !ModuleSettings.readBoolean(context.preferences, ModuleSettings.KEY_QQ_ENABLED)) {
 			if (BuildConfig.DEBUG) Log.d(TAG, "QQ hooks skipped: disabled");
@@ -128,6 +130,28 @@ public final class QQAdapter implements ImAdapter {
 	 * Probe-only hook for QQ secondary processes: records which process posts notifications.
 	 * No notification rewriting or shared-pipeline enhancement is installed here.
 	 */
+	private void installRestartHook(@NonNull AdapterContext context) {
+		if (!restartHookInstalled.compareAndSet(false, true)) return;
+		try {
+			XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
+				@Override protected void afterHookedMethod(MethodHookParam param) {
+					try {
+						Application app = (Application) param.thisObject;
+						Context appContext = app.getApplicationContext() != null
+								? app.getApplicationContext() : app;
+						HostRestart.install(appContext);
+					} catch (Throwable failure) {
+						XposedBridge.rethrowFrameworkError(failure);
+						Log.w(TAG, "restart_hook_failed type=" + failure.getClass().getSimpleName());
+					}
+				}
+			});
+		} catch (Throwable failure) {
+			XposedBridge.rethrowFrameworkError(failure);
+			Log.w(TAG, "restart_hook_install_failed type=" + failure.getClass().getSimpleName());
+		}
+	}
+
 	@Override public void installSecondaryProcess(@NonNull AdapterContext context) {
 		if (!secondaryInstalled.compareAndSet(false, true)) return;
 		if (context.preferences == null
