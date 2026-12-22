@@ -174,10 +174,9 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 
 		NormalizedMessage latest = snapshot.latestMessage();
 		String latestText = latest == null ? "" : latest.text();
-		if (StandardConversationExtractor.isImagePlaceholder(latestText)) latestText = " ";
 		if (picture != null && latest != null) {
 			// Generic fallback preview: a single image message replaces the text style.
-			builder.setContentText(latestText)
+			builder.setContentText(latest.text())
 					.setStyle(new NotificationCompat.BigPictureStyle()
 							.bigPicture(picture)
 							.bigLargeIcon((android.graphics.Bitmap) null));
@@ -207,9 +206,7 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 					if (!snapshot.isGroup() && avatarIcon != null) personBuilder.setIcon(avatarIcon);
 					person = personBuilder.build();
 				}
-				String text = message.text();
-				if (StandardConversationExtractor.isImagePlaceholder(text)) text = " ";
-				else if (text.isEmpty()) text = " ";
+				String text = message.text().isEmpty() ? " " : message.text();
 				style.addMessage(new NotificationCompat.MessagingStyle.Message(text, message.timestamp(), person));
 			}
 			style.setGroupConversation(snapshot.isGroup());
