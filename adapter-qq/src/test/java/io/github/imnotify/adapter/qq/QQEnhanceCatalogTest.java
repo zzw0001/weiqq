@@ -63,11 +63,12 @@ public class QQEnhanceCatalogTest {
 			assertFalse(plugin.pending());
 			assertEquals(expectedRisk.get(plugin.id()), plugin.risk());
 			assertEquals(expectedScope.get(plugin.id()), plugin.processScope());
-			if (QQEnhanceProfile.ID_PLUS_MENU.equals(plugin.id())) {
-				assertTrue("plus menu entry defaults on: " + plugin.key(),
+			if (plugin.risk() == EnhanceRisk.HIGH
+					|| ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK.equals(plugin.key())) {
+				assertFalse("high-risk enhancement must default off: " + plugin.key(),
 						ModuleSettings.defaultValue(plugin.key()));
 			} else {
-				assertFalse("enhancement must default off: " + plugin.key(),
+				assertTrue("user-facing enhancement should default on: " + plugin.key(),
 						ModuleSettings.defaultValue(plugin.key()));
 			}
 			assertTrue(QQVersionRegistry.supportsEnhance("9.2.70", 13350L, plugin.id()));

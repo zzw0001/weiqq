@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 26;
+	public static final int CURRENT_SCHEMA_VERSION = 27;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -27,7 +27,6 @@ public final class ModuleSettings {
 
 	// WeChat (names preserved from NevolutionXposed 3.9.0 / schema 16).
 	public static final String KEY_ENABLED = "WeChatDecorator.enabled";
-	public static final String KEY_QUICK_REPLY = "WeChatDecorator.quick_reply";
 	public static final String KEY_VOICE_TRANSCRIBE = "WeChatDecorator.voice_auto_transcribe";
 	public static final String KEY_PHYSICAL_KEYBOARD_ENTER_IME = "WeChatDecorator.physical_keyboard_enter_ime";
 	public static final String KEY_CLAWBOT_FORWARD = "WeChatDecorator.clawbot_forward";
@@ -151,7 +150,6 @@ public final class ModuleSettings {
 
 	public static final String[] BOOLEAN_KEYS = {
 			KEY_ENABLED,
-			KEY_QUICK_REPLY,
 			KEY_IMAGE_PREVIEW,
 			KEY_IMAGE_PREVIEW_LARGE,
 			KEY_MARKDOWN,
@@ -208,6 +206,7 @@ public final class ModuleSettings {
 
 	private static final String[] OBSOLETE_KEYS = {
 			"WeChatDecorator.miui_fix",
+			"WeChatDecorator.quick_reply",
 			"MIUIDecorator.enabled",
 			"MediaDecorator.enabled",
 			"WeChatDecorator.hide_expanded_app_name",
@@ -220,15 +219,24 @@ public final class ModuleSettings {
 	private ModuleSettings() {}
 
 	public static boolean defaultValue(@Nullable String key) {
-		if (KEY_ENABLED.equals(key) || KEY_VOICE_TRANSCRIBE.equals(key) || KEY_QUICK_REPLY.equals(key)) return true;
-		if (KEY_QQ_ENHANCE_PLUS_MENU.equals(key)) return true;
-		if (KEY_WX_SLIM_ME_MOMENTS.equals(key) || KEY_WX_SLIM_ME_FINDER.equals(key)
-				|| KEY_WX_SLIM_ME_CARDS.equals(key) || KEY_WX_SLIM_ME_EMOJI.equals(key)) return true;
-		if (KEY_QQ_ENHANCE_SLIM_ALBUM.equals(key) || KEY_QQ_ENHANCE_SLIM_FAVORITE.equals(key)
-				|| KEY_QQ_ENHANCE_SLIM_DOCUMENT.equals(key) || KEY_QQ_ENHANCE_SLIM_WALLET.equals(key)
-				|| KEY_QQ_ENHANCE_SLIM_VIP_IDENTITY.equals(key)
-				|| KEY_QQ_ENHANCE_SLIM_DECORATION.equals(key)
-				|| KEY_QQ_ENHANCE_SLIM_VIP_CARD.equals(key)) return true;
+		if (key == null) return false;
+		// App-level master switches default off; once an app is enabled its user-facing
+		// features are already on, so only a host restart is needed to load the module.
+		if (KEY_ENABLED.equals(key) || KEY_QQ_ENABLED.equals(key)) return false;
+		// Hidden/experimental and safety-sensitive switches stay off by default.
+		if (KEY_CORE_PIPELINE.equals(key) || KEY_IMAGE_PREVIEW_LARGE.equals(key)
+				|| KEY_MARKDOWN.equals(key) || KEY_CLAWBOT_FORWARD.equals(key)
+				|| KEY_PHYSICAL_KEYBOARD_ENTER_IME.equals(key)
+				|| KEY_WX_ANTI_REVOKE.equals(key)
+				|| KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK.equals(key)
+				|| KEY_QQ_ENHANCE_MULTI_SELECT_RECALL.equals(key)
+				|| KEY_QQ_ENHANCE_ANTI_REVOKE.equals(key)
+				|| KEY_QQ_ENHANCE_FLASH_PIC.equals(key)) return false;
+		if (KEY_VOICE_TRANSCRIBE.equals(key) || KEY_PRESERVE_EMOJI.equals(key)
+				|| KEY_IMAGE_PREVIEW.equals(key) || KEY_QQ_IMAGE_PREVIEW.equals(key)) return true;
+		for (String candidate : WECHAT_ENHANCE_KEYS) if (candidate.equals(key)) return true;
+		for (String candidate : QQ_ENHANCE_KEYS) if (candidate.equals(key)) return true;
+		for (String candidate : QQ_SLIM_SIDEBAR_KEYS) if (candidate.equals(key)) return true;
 		return false;
 	}
 
@@ -343,7 +351,15 @@ public final class ModuleSettings {
 		int schemaVersion = local.getInt(SCHEMA_VERSION_KEY, 0);
 		if (schemaVersion >= CURRENT_SCHEMA_VERSION) return;
 		if (schemaVersion == 0 && !hasStoredPreferences(local)) return;
-		Map<String, Boolean> values = migratedLocalValues(readKnownBooleans(local), schemaVersion);
+		final Map<String, Boolean> values;
+		if (schemaVersion < 27) {
+			// Schema 27: app master switches default off while user-facing features default on.
+			// Apply the new baseline once so upgrades match a fresh install.
+			values = new LinkedHashMap<>();
+			for (String key : BOOLEAN_KEYS) values.put(key, defaultValue(key));
+		} else {
+			values = migratedLocalValues(readKnownBooleans(local), schemaVersion);
+		}
 		SharedPreferences.Editor editor = local.edit();
 		for (Map.Entry<String, Boolean> entry : values.entrySet())
 			editor.putBoolean(entry.getKey(), entry.getValue());
@@ -391,14 +407,14 @@ public final class ModuleSettings {
 
 	public static void applySchemaMigration(Map<String, Boolean> values, int schemaVersion) {
 		for (String key : OBSOLETE_KEYS) values.remove(key);
-		if (schemaVersion < 2) values.put(KEY_IMAGE_PREVIEW, false);
-		if (schemaVersion < 4) values.put(KEY_IMAGE_PREVIEW_LARGE, false);
-		if (schemaVersion < 5) values.put(KEY_MARKDOWN, false);
-		if (schemaVersion < 7) values.putIfAbsent(KEY_PRESERVE_EMOJI, false);
+		if (schemaVersion < 2) values.put(KEY_IMAGE_PREVIEW, defaultValue(KEY_IMAGE_PREVIEW));
+		if (schemaVersion < 4) values.put(KEY_IMAGE_PREVIEW_LARGE, defaultValue(KEY_IMAGE_PREVIEW_LARGE));
+		if (schemaVersion < 5) values.put(KEY_MARKDOWN, defaultValue(KEY_MARKDOWN));
+		if (schemaVersion < 7) values.putIfAbsent(KEY_PRESERVE_EMOJI, defaultValue(KEY_PRESERVE_EMOJI));
 		values.putIfAbsent(KEY_CORE_PIPELINE, false);
 		// Schema 17 introduces QQ settings; never overwrite a stored choice.
 		values.putIfAbsent(KEY_QQ_ENABLED, false);
-		values.putIfAbsent(KEY_QQ_IMAGE_PREVIEW, false);
+		values.putIfAbsent(KEY_QQ_IMAGE_PREVIEW, defaultValue(KEY_QQ_IMAGE_PREVIEW));
 		// Schema 19/20 introduce QQ enhancement switches; never overwrite a stored choice.
 		for (String key : QQ_ENHANCE_KEYS) values.putIfAbsent(key, defaultValue(key));
 		for (String key : QQ_SLIM_SIDEBAR_KEYS) values.putIfAbsent(key, defaultValue(key));

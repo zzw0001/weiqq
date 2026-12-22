@@ -94,7 +94,6 @@ public class WeChatDecorator extends NevoDecoratorService {
 		private final WeChatAvatar avatars = new WeChatAvatar();
 		private final WeChatGroupAvatars groupAvatars = new WeChatGroupAvatars();
 		static final String PREF_VOICE = "WeChatDecorator.voice_auto_transcribe";
-		private static final String PREF_QUICK_REPLY = "WeChatDecorator.quick_reply";
 		private final WeChatVoiceAdapter voiceAdapter = new WeChatVoiceAdapter();
 		private final VoiceTranscriptionQueue voiceQueue = new VoiceTranscriptionQueue(SystemClock::elapsedRealtime, this::scheduleVoice,
 				stage -> { if (BuildConfig.DEBUG) Log.d("WeChat.Voice", "stage=" + stage); });
@@ -165,7 +164,8 @@ public class WeChatDecorator extends NevoDecoratorService {
 			mVoiceAutoTranscribeEnabled = pref.getBoolean(PREF_VOICE, true);
 			imageLog("process_init", "revision=image-events-9");
 			super.onCreate(pref);
-			mImagePreviewEnabled = pref.getBoolean(PREF_IMAGE_PREVIEW, false);
+			mImagePreviewEnabled = io.github.imnotify.core.config.ModuleSettings.readBoolean(
+					pref, io.github.imnotify.core.config.ModuleSettings.KEY_IMAGE_PREVIEW);
 			mActive = true;
 			// Requirement: when image preview is enabled, automatically try the normal compressed image
 			// (never the original) within the configured timeout. The legacy separate opt-in key is ignored.
@@ -179,7 +179,7 @@ public class WeChatDecorator extends NevoDecoratorService {
 			int waitMillis = ImagePreviewPolicy.waitMillis(imageWait);
 			imagePreviews.setWaitMillis(waitMillis);
 
-			mMessagingBuilder = new MessagingBuilder(getAppContext(), mReplyController, pref.getBoolean(PREF_QUICK_REPLY, true));
+			mMessagingBuilder = new MessagingBuilder(getAppContext(), mReplyController);
 			if (!mRoundResetReceiverRegistered) {
 				ContextCompat.registerReceiver(getAppContext(), mRoundResetReceiver,
 						new IntentFilter(WeChatNotificationRemoval.ACTION_RESET_ROUND), ContextCompat.RECEIVER_EXPORTED);
