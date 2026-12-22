@@ -221,7 +221,9 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 				}
 			}
 			builder.setStyle(style);
-			builder.setContentText(latestText.isEmpty() ? " " : latestText);
+			// MessagingStyle renders every row itself. Setting EXTRA_TEXT on top of it makes
+			// some ROMs (OriginOS) show the latest message twice: once as a summary under the
+			// title and again inside the expanded conversation card.
 		}
 
 		Bundle owned = new Bundle();
@@ -231,6 +233,11 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		owned.putString(CONVERSATION_EXTRA, snapshot.conversationId());
 		builder.addExtras(owned);
 		Notification notification = builder.build();
+		if (picture == null && notification.extras != null) {
+			// Some ROMs render EXTRA_TEXT as a summary line above the MessagingStyle rows,
+			// duplicating the latest message; the style already carries every row.
+			notification.extras.remove(Notification.EXTRA_TEXT);
+		}
 
 		// Keep the host's non-reply actions in order and append at most one reply action.
 		List<Notification.Action> actions = new ArrayList<>();
