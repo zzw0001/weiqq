@@ -12,7 +12,6 @@ import java.util.Map;
 public class ModuleSettingsTest {
 	@Test public void defaultsKeepUpstreamWeChatBehaviourAndConservativeQqDefaults() {
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_ENABLED));
-		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QUICK_REPLY));
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_VOICE_TRANSCRIBE));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW_LARGE));
@@ -103,6 +102,16 @@ public class ModuleSettingsTest {
 		assertFalse(migrated.containsKey("QQDecorator.swipe_to_read"));
 	}
 
+	@Test public void schema27RemovesObsoleteWeChatQuickReplyKey() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put("WeChatDecorator.quick_reply", true);
+		old.put(ModuleSettings.KEY_ENABLED, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 26);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_ENABLED));
+		assertFalse(migrated.containsKey("WeChatDecorator.quick_reply"));
+		assertEquals(27, ModuleSettings.CURRENT_SCHEMA_VERSION);
+	}
+
 	@Test public void schema26AddsPlusMenuEntryDefaultOnWithoutOverwritingStoredChoice() {
 		Map<String, Boolean> old = new LinkedHashMap<>();
 		old.put(ModuleSettings.KEY_QQ_ENABLED, true);
@@ -126,7 +135,6 @@ public class ModuleSettingsTest {
 		assertEquals(Boolean.TRUE, merged.get(ModuleSettings.KEY_MARKDOWN));
 		assertEquals(Boolean.TRUE, merged.get(ModuleSettings.KEY_IMAGE_PREVIEW));
 		assertEquals(Boolean.FALSE, merged.get(ModuleSettings.KEY_IMAGE_PREVIEW_LARGE));
-		assertEquals(Boolean.TRUE, merged.get(ModuleSettings.KEY_QUICK_REPLY));
 		assertEquals(Boolean.FALSE, merged.get(ModuleSettings.KEY_QQ_ENABLED));
 		assertEquals(ModuleSettings.BOOLEAN_KEYS.length, merged.size());
 	}
