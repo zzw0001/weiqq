@@ -665,7 +665,7 @@ final class ImagePreviewLoader {
 						+ " pendingMatches=" + stillActive);
 				return;
 			}
-			Notification result = buildPreviewNotification(context, XposedBridge.getModuleApplicationInfo(), current, bitmap, request.token,
+			Notification result = buildPreviewNotification(context, ImagePreviewPresentation.moduleApplicationInfo(context), current, bitmap, request.token,
 					request.identity == null ? 0 : request.identity.serverId());
 			synchronized (this) {
 				stillActive = !request.cancelled && pending.get(request.key) == request;
@@ -738,7 +738,7 @@ final class ImagePreviewLoader {
 				|| previews.get(id + ":" + tag) != preview
 				|| SystemClock.elapsedRealtime() - preview.publishedAt >= PREVIEW_KEEP_MS) return;
 		try {
-			Notification result = buildPreviewNotification(context, XposedBridge.getModuleApplicationInfo(), current, preview.bitmap,
+			Notification result = buildPreviewNotification(context, ImagePreviewPresentation.moduleApplicationInfo(context), current, preview.bitmap,
 					preview.request.token, preview.request.identity == null ? 0 : preview.request.identity.serverId());
 			manager.notify(tag, id, result);
 			if (BuildConfig.DEBUG) log("reattached", "request=" + preview.request.token + " id=" + id + " style=FitStart");
