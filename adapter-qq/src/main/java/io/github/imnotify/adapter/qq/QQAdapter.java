@@ -89,6 +89,14 @@ public final class QQAdapter implements ImAdapter {
 			return;
 		}
 		try {
+			io.github.imnotify.core.render.AppearanceHooks.install(
+					() -> ModuleSettings.readBoolean(context.preferences, ModuleSettings.KEY_QQ_ENABLED),
+					context.processName, QQAdapter::deoptimize, new QQAppearanceTransform());
+		} catch (Throwable failure) {
+			XposedBridge.rethrowFrameworkError(failure);
+			Log.w(TAG, "appearance_hooks_unavailable type=" + failure.getClass().getSimpleName());
+		}
+		try {
 			XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
 				@Override protected void afterHookedMethod(MethodHookParam param) {
 					try {
@@ -130,6 +138,15 @@ public final class QQAdapter implements ImAdapter {
 	 * Probe-only hook for QQ secondary processes: records which process posts notifications.
 	 * No notification rewriting or shared-pipeline enhancement is installed here.
 	 */
+	private static boolean deoptimize(java.lang.reflect.Executable method) {
+		try {
+			return XposedBridge.getXposedInterface().deoptimize(method);
+		} catch (Throwable failure) {
+			XposedBridge.rethrowFrameworkError(failure);
+			return false;
+		}
+	}
+
 	private void installRestartHook(@NonNull AdapterContext context) {
 		if (!restartHookInstalled.compareAndSet(false, true)) return;
 		try {
