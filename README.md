@@ -73,6 +73,12 @@ app ──► adapter-wechat ──► core
 - **版本降级**：每个功能独立门禁；未知版本不安装宿主内部 Hook，不崩溃。
 - **配置同步**：`core/config/ModuleSettings` 为唯一键/默认值/迁移来源；UI 端 `RemotePreferenceBridge` 通过 libxposed `XposedService.getRemotePreferences` 同步。修改配置后需重启目标进程。
 
+## OriginOS 小窗兼容
+
+通知重建保留宿主 contentIntent/deleteIntent/fullScreenIntent、channelId、shortcutId 与标准 MessagingStyle，不注入自定义 RemoteViews；直接回复 PendingIntent 使用独立 requestCode 号段，保障 vivo OriginOS 小横条下拉小窗手势。QQ 群聊保持原生通知。
+
+真机验证清单见 `docs/originos-mini-window-checklist.md`。
+
 ## 构建
 
 要求：JDK 17、Android SDK Platform 37（android-37）、Gradle 8.11.1、AGP 8.7.3、Kotlin 2.1.0。`libxposed service 102` 要求 compileSdk 37；AGP 8.7.3 需在 `gradle.properties` 中设置 `android.suppressUnsupportedCompileSdk=37`。
