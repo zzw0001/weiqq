@@ -133,34 +133,52 @@ final class QQConversationExtractor implements ConversationExtractor {
 			});
 			final String selfUid = bridge.currentSelfUid();
 			final long fallbackTime = current.get(current.size() - 1).timestamp();
-			final List<Boolean> selfFlags = new ArrayList<>(sorted.size());
-			long latestTime = fallbackTime;
+			final List<NormalizedMessage> all = new ArrayList<>();
 			for (QQKernelBridge.MessageInfo message : sorted) {
+				final String text = bridge.textContent(message);
+				if (text == null || text.isEmpty()) continue;
+				final String senderUid = message.senderUid;
 				final boolean self = isSelfMessage(message, selfUid, target);
-				selfFlags.add(self);
+				final String displayName = message.senderName.isEmpty()
+						? displayTitle : message.senderName;
+				final Sender sender = self ? base.self()
+						: new Sender(senderUid.isEmpty() ? target.peerUid : senderUid,
+								displayName, false);
 				final long timestamp = normalizedTime(message.msgTime, fallbackTime);
-				if (timestamp > latestTime) latestTime = timestamp;
+				all.add(new NormalizedMessage(conversationId, qqMessageId(message.msgId),
+						sender, text, timestamp, NormalizedMessage.Kind.TEXT, null, true, false));
+			}
+			final NormalizedMessage latest = current.get(current.size() - 1);
+			int latestIndex = findDuplicate(all, latest);
+			if (latestIndex < 0) all.add(latest);
+			else if (latest.kind() == NormalizedMessage.Kind.IMAGE || latest.hasImageSource()) {
+				all.set(latestIndex, latest);
+			}
+			if (all.isEmpty()) return current;
+
+			long latestTime = fallbackTime;
+			for (NormalizedMessage item : all) {
+				if (item.timestamp() > latestTime) latestTime = item.timestamp();
 			}
 			long cutoff = latestTime - RECENT_WINDOW_MS;
 			if (unreadCount > 0) {
 				int seen = 0;
-				for (int i = sorted.size() - 1; i >= 0; i--) {
-					if (selfFlags.get(i)) continue;
+				for (int i = all.size() - 1; i >= 0; i--) {
+					if (all.get(i).sender().self) continue;
 					seen++;
 					if (seen == unreadCount) {
-						cutoff = normalizedTime(sorted.get(i).msgTime, fallbackTime);
+						cutoff = all.get(i).timestamp();
 						break;
 					}
 				}
 			}
 			long lastSelfTime = 0L;
 			long latestPeerTime = 0L;
-			for (int i = 0; i < sorted.size(); i++) {
-				final long time = normalizedTime(sorted.get(i).msgTime, fallbackTime);
-				if (selfFlags.get(i)) {
-					if (time > lastSelfTime) lastSelfTime = time;
-				} else if (time > latestPeerTime) {
-					latestPeerTime = time;
+			for (NormalizedMessage item : all) {
+				if (item.sender().self) {
+					if (item.timestamp() > lastSelfTime) lastSelfTime = item.timestamp();
+				} else if (item.timestamp() > latestPeerTime) {
+					latestPeerTime = item.timestamp();
 				}
 			}
 			// A self reply starts a new notification round: older messages from a previous
@@ -168,29 +186,9 @@ final class QQConversationExtractor implements ConversationExtractor {
 			if (lastSelfTime > 0L && latestPeerTime > lastSelfTime) {
 				cutoff = Math.max(cutoff, lastSelfTime + 1L);
 			}
-			final String fallbackPeerName = displayTitle;
 			final List<NormalizedMessage> out = new ArrayList<>();
-			for (int i = 0; i < sorted.size(); i++) {
-				final QQKernelBridge.MessageInfo message = sorted.get(i);
-				final long timestamp = normalizedTime(message.msgTime, fallbackTime);
-				if (timestamp < cutoff) continue;
-				final String text = bridge.textContent(message);
-				if (text == null || text.isEmpty()) continue;
-				final String senderUid = message.senderUid;
-				final boolean self = selfFlags.get(i);
-				final String displayName = message.senderName.isEmpty()
-						? fallbackPeerName : message.senderName;
-				final Sender sender = self ? base.self()
-						: new Sender(senderUid.isEmpty() ? target.peerUid : senderUid,
-								displayName, false);
-				out.add(new NormalizedMessage(conversationId, qqMessageId(message.msgId),
-						sender, text, timestamp, NormalizedMessage.Kind.TEXT, null, true, false));
-			}
-			final NormalizedMessage latest = current.get(current.size() - 1);
-			int latestIndex = findDuplicate(out, latest);
-			if (latestIndex < 0) out.add(latest);
-			else if (latest.kind() == NormalizedMessage.Kind.IMAGE || latest.hasImageSource()) {
-				out.set(latestIndex, latest);
+			for (NormalizedMessage item : all) {
+				if (item.timestamp() >= cutoff) out.add(item);
 			}
 			if (out.isEmpty()) return current;
 			if (BuildConfig.DEBUG) {
