@@ -402,6 +402,11 @@ public final class QQAdapter implements ImAdapter {
 
 	private static void dismissRepliedNotification(@NonNull Context context, @NonNull Handler handler,
 			int notificationId, @Nullable String tag, long generation) {
+		dismissOwnedNotification(context, handler, notificationId, tag, generation, 0);
+	}
+
+	private static void dismissOwnedNotification(@NonNull Context context, @NonNull Handler handler,
+			int notificationId, @Nullable String tag, long generation, int attempt) {
 		try {
 			final NotificationManager manager = context.getSystemService(NotificationManager.class);
 			if (manager == null) return;
@@ -415,29 +420,19 @@ public final class QQAdapter implements ImAdapter {
 				Log.i(TAG, "reply_notification_dismissed id=" + notificationId);
 				return;
 			}
+			if (attempt >= 5) {
+				Log.w(TAG, "reply_notification_dismiss_deferred id=" + notificationId);
+				return;
+			}
 			final Notification copy = copyNotification(active);
 			copy.flags &= ~FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY;
 			copy.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
 			copy.actions = null;
 			manager.notify(tag, notificationId, copy);
-			handler.postDelayed(() -> cancelOwnedNotification(context, notificationId, tag, generation),
-					100L);
-		} catch (Throwable failure) {
-			Log.w(TAG, "reply_notification_dismiss_failed type="
-					+ failure.getClass().getSimpleName());
-		}
-	}
-
-	private static void cancelOwnedNotification(@NonNull Context context, int notificationId,
-			@Nullable String tag, long generation) {
-		try {
-			final NotificationManager manager = context.getSystemService(NotificationManager.class);
-			if (manager == null) return;
-			final StatusBarNotification match = findOwnedNotification(manager, notificationId, tag,
-					generation);
-			if (match == null) return;
-			manager.cancel(tag, notificationId);
-			Log.i(TAG, "reply_notification_dismissed id=" + notificationId);
+			Log.i(TAG, "reply_notification_retry id=" + notificationId + " attempt=" + attempt);
+			final long delay = 200L + attempt * 200L;
+			handler.postDelayed(() -> dismissOwnedNotification(context, handler, notificationId, tag,
+					generation, attempt + 1), delay);
 		} catch (Throwable failure) {
 			Log.w(TAG, "reply_notification_dismiss_failed type="
 					+ failure.getClass().getSimpleName());
@@ -481,14 +476,7 @@ public final class QQAdapter implements ImAdapter {
 				if (active == null || active.extras == null
 						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)
 						|| (active.flags & FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY) == 0) continue;
-				final int id = sbn.getId();
-				final String tag = sbn.getTag();
-				final Notification copy = copyNotification(active);
-				copy.flags &= ~FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY;
-				copy.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
-				copy.actions = null;
-				manager.notify(tag, id, copy);
-				handler.postDelayed(() -> cancelOwnedNotification(context, id, tag, -1L), 100L);
+				dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), -1L, 0);
 			}
 		} catch (Throwable failure) {
 			Log.w(TAG, "stuck_notification_cleanup_failed type="
