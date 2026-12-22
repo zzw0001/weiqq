@@ -81,7 +81,8 @@ public class MainHook extends XposedModule {
 		final ModuleSettings.StartupFlags flags = ModuleSettings.readStartupFlags(pref);
 
 		if (SYSTEM_UI.equals(packageName)) {
-			if (!SYSTEM_UI.equals(processName) || !flags.notification()) return;
+			if (!SYSTEM_UI.equals(processName) || (!flags.notification()
+					&& !ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED))) return;
 			synchronized (systemUiContexts) {
 				for (ImAdapter adapter : registry.all()) {
 					AdapterContext ctx = new AdapterContext(processName, packageName, classLoader, pref);
