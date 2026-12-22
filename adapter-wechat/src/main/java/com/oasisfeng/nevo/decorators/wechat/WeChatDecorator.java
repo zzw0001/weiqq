@@ -92,7 +92,6 @@ public class WeChatDecorator extends NevoDecoratorService {
 		private final WeChatReadEvents readEvents = new WeChatReadEvents();
 		private final WeChatRecallEvents recallEvents = new WeChatRecallEvents();
 		private final WeChatAvatar avatars = new WeChatAvatar();
-		private final WeChatGroupAvatars groupAvatars = new WeChatGroupAvatars();
 		static final String PREF_VOICE = "WeChatDecorator.voice_auto_transcribe";
 		private static final String PREF_QUICK_REPLY = "WeChatDecorator.quick_reply";
 		private final WeChatVoiceAdapter voiceAdapter = new WeChatVoiceAdapter();
@@ -125,7 +124,6 @@ public class WeChatDecorator extends NevoDecoratorService {
 		public void onPackageReady(ClassLoader classLoader) {
 			if (mVoiceAutoTranscribeEnabled) voiceAdapter.install(getAppContext(), classLoader);
 			avatars.initialize(getAppContext(), classLoader);
-			groupAvatars.install(getAppContext(), classLoader);
 			readEvents.install(getAppContext(), classLoader, this::captureRead);
 			recallEvents.install(getAppContext(), classLoader, this::onRecalled,
 					PROFILE_SELECTOR, mProfileCache);
@@ -718,7 +716,6 @@ public class WeChatDecorator extends NevoDecoratorService {
 			final List<Notification> archive = getArchivedNotifications(id);
 			final MessagingStyle messaging = mMessagingBuilder.buildConversation(conversation, id, n, archive, originalCar);
 			if (messaging == null) return Decorating.Unprocessed;
-			if (is_group_chat) applyGroupMemberIcons(messaging, conversation, nm, tag, id);
 			final List<MessagingStyle.Message> messages = messaging.getMessages();
 			if (messages.isEmpty()) {
 				if (extras.getBoolean(NotificationMessages.RECALL_PROMPT)) {
@@ -779,80 +776,6 @@ public class WeChatDecorator extends NevoDecoratorService {
 				}
 			}
 			return Decorating.Processed;
-		}
-
-		/**
-		 * Group rows must show the member's real avatar instead of a name-letter placeholder.
-		 * Cached icons are applied immediately; a cold room triggers one bounded background
-		 * lookup that silently reposts the same conversation card when icons arrive.
-		 */
-		private void applyGroupMemberIcons(MessagingStyle messaging, Conversation conversation,
-				NotificationManager nm, String tag, int id) {
-			if (!groupAvatars.available()) return;
-			final String roomId = conversation.key;
-			if (roomId == null || !roomId.endsWith("@chatroom")) return;
-			final List<MessagingStyle.Message> messages = messaging.getMessages();
-			boolean missing = false;
-			for (int i = 0; i < messages.size(); i++) {
-				final MessagingStyle.Message message = messages.get(i);
-				final androidx.core.app.Person person = message.getPerson();
-				if (person == null || person.getIcon() != null || person.getName() == null) continue;
-				final IconCompat icon = groupAvatars.iconFor(roomId, person.getName().toString());
-				if (icon != null) {
-					final androidx.core.app.Person withIcon = new androidx.core.app.Person.Builder()
-							.setName(person.getName()).setKey(person.getKey()).setUri(person.getUri())
-							.setBot(person.isBot()).setImportant(person.isImportant()).setIcon(icon).build();
-					final MessagingStyle.Message replacement = new MessagingStyle.Message(
-							message.getText(), message.getTimestamp(), withIcon);
-					if (message.getDataMimeType() != null)
-						replacement.setData(message.getDataMimeType(), message.getDataUri());
-					replacement.getExtras().putAll(message.getExtras());
-					messages.set(i, replacement);
-				} else {
-					missing = true;
-				}
-			}
-			if (missing) groupAvatars.requestAsync(roomId, () -> repostGroupMemberIcons(nm, tag, id, roomId));
-		}
-
-		private synchronized void repostGroupMemberIcons(NotificationManager nm, String tag, int id, String roomId) {
-			if (!mActive || isDisabled() || !groupAvatars.available()) return;
-			final Notification latest = getArchivedNotification(id);
-			if (latest == null || !latest.extras.getBoolean(NotificationMessages.STORED)) return;
-			if (!roomId.equals(latest.extras.getString(NotificationMessages.KEY))) return;
-			final Notification copy = latest.clone();
-			final MessagingStyle messaging = MessagingStyle.extractMessagingStyleFromNotification(copy);
-			if (messaging == null || !messaging.isGroupConversation()) return;
-			boolean changed = false;
-			final List<MessagingStyle.Message> messages = messaging.getMessages();
-			for (int i = 0; i < messages.size(); i++) {
-				final MessagingStyle.Message message = messages.get(i);
-				final androidx.core.app.Person person = message.getPerson();
-				if (person == null || person.getIcon() != null || person.getName() == null) continue;
-				final IconCompat icon = groupAvatars.iconFor(roomId, person.getName().toString());
-				if (icon == null) continue;
-				final androidx.core.app.Person withIcon = new androidx.core.app.Person.Builder()
-						.setName(person.getName()).setKey(person.getKey()).setUri(person.getUri())
-						.setBot(person.isBot()).setImportant(person.isImportant()).setIcon(icon).build();
-				final MessagingStyle.Message replacement = new MessagingStyle.Message(
-						message.getText(), message.getTimestamp(), withIcon);
-				if (message.getDataMimeType() != null)
-					replacement.setData(message.getDataMimeType(), message.getDataUri());
-				replacement.getExtras().putAll(message.getExtras());
-				messages.set(i, replacement);
-				changed = true;
-			}
-			if (!changed) return;
-			NotificationMessages.flatIntoExtras(messaging, copy.extras);
-			final Notification result = Notification.Builder.recoverBuilder(getAppContext(), copy)
-					.setOnlyAlertOnce(true).build();
-			markActionsSerialized(result);
-			cache(id, result);
-			final Notification previous = bypassingPost;
-			bypassingPost = result;
-			try { nm.notify(tag, id, result); }
-			finally { bypassingPost = previous; }
-			if (BuildConfig.DEBUG) Log.d("WeChat.Avatar", "source=group_icons_posted");
 		}
 
 		private NotificationChannel migrate(NotificationManager nm, final String old_id, final String new_id, final String new_name) {
