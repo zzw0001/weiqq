@@ -2,6 +2,7 @@ package io.github.imnotify.core.notify;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -122,5 +123,65 @@ public class GenericNotificationEnhancerTest {
 		assertNotNull(style);
 		assertNotNull(style.getUser());
 		assertNotNull(style.getUser().getIcon());
+	}
+
+	@Test public void preservesHostIntentsAndShortcutForMiniWindowSupport() {
+		final Context context = RuntimeEnvironment.getApplication();
+		final android.app.PendingIntent contentIntent = android.app.PendingIntent.getActivity(
+				context, 17, new android.content.Intent(android.content.Intent.ACTION_MAIN)
+						.setClassName("com.tencent.mobileqq",
+								"com.tencent.mobileqq.activity.SplashActivity"),
+				android.app.PendingIntent.FLAG_UPDATE_CURRENT
+						| android.app.PendingIntent.FLAG_IMMUTABLE);
+		final android.app.PendingIntent deleteIntent = android.app.PendingIntent.getBroadcast(
+				context, 23, new android.content.Intent("com.tencent.mobileqq.REMOVE")
+						.setPackage("com.tencent.mobileqq"),
+				android.app.PendingIntent.FLAG_UPDATE_CURRENT
+						| android.app.PendingIntent.FLAG_IMMUTABLE);
+		final android.app.PendingIntent fullScreenIntent = android.app.PendingIntent.getActivity(
+				context, 31, new android.content.Intent(android.content.Intent.ACTION_MAIN)
+						.setClassName("com.tencent.mobileqq",
+								"com.tencent.mobileqq.activity.SplashActivity"),
+				android.app.PendingIntent.FLAG_UPDATE_CURRENT
+						| android.app.PendingIntent.FLAG_IMMUTABLE);
+		final Notification original = new Notification.Builder(context, "chat")
+				.setSmallIcon(android.R.drawable.sym_action_chat)
+				.setContentTitle("Alice")
+				.setContentText("你好")
+				.setContentIntent(contentIntent)
+				.setDeleteIntent(deleteIntent)
+				.setFullScreenIntent(fullScreenIntent, false)
+				.setShortcutId("qq-conversation-1")
+				.setTimeoutAfter(72L * 60L * 60L * 1000L)
+				.build();
+		final ConversationExtractor extractor = request -> new ConversationSnapshot(
+				"qq", "qq|1|peer", "Alice", false, Sender.self("我"),
+				Collections.singletonList(new NormalizedMessage("qq|1|peer", "m1",
+						new Sender("peer", "Alice", false), "你好", 1000L,
+						NormalizedMessage.Kind.TEXT, null, true, false)),
+				null, null, false);
+		final GenericNotificationEnhancer enhancer = new GenericNotificationEnhancer(
+				"qq", extractor, null, null, null, null);
+		final EnhancementResult result = enhancer.enhance(new EnhancementRequest(context,
+				context.getSystemService(NotificationManager.class), null, 10, original, null));
+
+		assertEquals(EnhancementResult.Kind.REPLACE, result.kind);
+		final Notification rebuilt = result.notification;
+		assertNotNull(rebuilt);
+		// Same PendingIntent instances: creator package, request codes and flags untouched.
+		assertEquals(contentIntent, rebuilt.contentIntent);
+		assertEquals(deleteIntent, rebuilt.deleteIntent);
+		assertEquals(fullScreenIntent, rebuilt.fullScreenIntent);
+		assertEquals("chat", rebuilt.getChannelId());
+		assertEquals("qq-conversation-1", rebuilt.getShortcutId());
+		assertEquals(72L * 60L * 60L * 1000L, rebuilt.getTimeoutAfter());
+		assertNull(rebuilt.contentView);
+		assertNull(rebuilt.bigContentView);
+		assertNull(rebuilt.headsUpContentView);
+		final NotificationCompat.MessagingStyle style =
+				NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(rebuilt);
+		assertNotNull(style);
+		assertNotNull(style.getUser());
+		assertNotNull(style.getMessages().get(0).getPerson());
 	}
 }

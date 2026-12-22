@@ -131,6 +131,25 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 				.setVisibility(original.visibility)
 				.setPriority(original.priority);
 
+		// OriginOS/vivo (and stock Android conversation features) rely on the host's original
+		// launch intents and conversation shortcut: keep them byte-for-byte so the notification
+		// stays a real host conversation that supports the mini-window drag-down gesture.
+		try {
+			if (original.fullScreenIntent != null) {
+				builder.setFullScreenIntent(original.fullScreenIntent,
+						(flags & Notification.FLAG_HIGH_PRIORITY) != 0);
+			}
+			final String shortcutId = original.getShortcutId();
+			if (shortcutId != null && !shortcutId.isEmpty()) {
+				builder.setShortcutId(shortcutId);
+			}
+			if (original.getTimeoutAfter() > 0) {
+				builder.setTimeoutAfter(original.getTimeoutAfter());
+			}
+		} catch (Throwable ignored) {
+			// Optional conversation metadata; the notification stays valid without it.
+		}
+
 		// Prefer an adapter-resolved real contact/group avatar; otherwise preserve the host
 		// notification's large icon instead of letting MessagingStyle fall back to the app icon.
 		IconCompat avatarIcon = null;
@@ -193,6 +212,14 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 			style.setGroupConversation(snapshot.isGroup());
 			if (snapshot.isGroup() || snapshot.messages().stream().allMatch(m -> m.sender().self))
 				style.setConversationTitle(snapshot.title());
+			else if (original.extras != null) {
+				// Keep the host's own conversation title for 1:1 chats when it provided one.
+				final CharSequence originalTitle = original.extras.getCharSequence(
+						Notification.EXTRA_CONVERSATION_TITLE);
+				if (originalTitle != null && originalTitle.length() > 0) {
+					style.setConversationTitle(originalTitle);
+				}
+			}
 			builder.setStyle(style);
 			builder.setContentText(latestText.isEmpty() ? " " : latestText);
 		}

@@ -61,6 +61,10 @@ class MessagingBuilder {
 	private static final String ACTION_REPLY = "REPLY";
 	private static final String ACTION_SYNTHETIC_REPLY = "SYNTHETIC_REPLY";
 	private static final String SCHEME_ID = "id";
+	// Dedicated reply-request-code band, far from any notification id and never reused by
+	// contentIntent/deleteIntent, so RemoteInput PendingIntents stay separate on all ROMs
+	// (including OriginOS mini-window gesture handling).
+	private static final int REPLY_REQUEST_CODE_BASE = 0x69570000;
 	private static final String EXTRA_REPLY_ACTION = "pending_intent";
 	private static final String EXTRA_RESULT_KEY = "result_key";
 	private static final String DEFAULT_AUTO_REPLY_RESULT_KEY = WeChatReplyProfile.RESULT_KEY;
@@ -194,7 +198,8 @@ class MessagingBuilder {
 		final Intent proxy = new Intent(ACTION_REPLY)
 				.putExtra(EXTRA_REPLY_ACTION, on_reply).putExtra(EXTRA_RESULT_KEY, resultKey)
 				.setData(Uri.fromParts(SCHEME_ID, Integer.toString(id), null));
-		return PendingIntent.getBroadcast(mContext, 0, proxy.setPackage(mContext.getPackageName()), pendingIntentFlags());
+		return PendingIntent.getBroadcast(mContext, REPLY_REQUEST_CODE_BASE + id,
+				proxy.setPackage(mContext.getPackageName()), pendingIntentFlags());
 	}
 
 	/** Replace deliverable text replies while retaining every other native operation in order. */
@@ -433,7 +438,8 @@ class MessagingBuilder {
 				.putExtra(KEY_USERNAME, conversation.key)
 				.setData(Uri.fromParts(SCHEME_ID, Integer.toString(id), null))
 				.setPackage(mContext.getPackageName());
-		final PendingIntent replyPendingIntent = PendingIntent.getBroadcast(mContext, id, replyIntent, pendingIntentFlags());
+		final PendingIntent replyPendingIntent = PendingIntent.getBroadcast(mContext,
+				REPLY_REQUEST_CODE_BASE + id + 1, replyIntent, pendingIntentFlags());
 		logReply("action_synthetic", "notificationId=" + id);
 		return buildReplyAction(replyPendingIntent, "synthetic_reply_result_key", null, quickReplyChoices(latest));
 	}

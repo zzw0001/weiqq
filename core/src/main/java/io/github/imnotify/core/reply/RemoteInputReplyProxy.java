@@ -36,6 +36,9 @@ import io.github.imnotify.core.model.ReplyCallback;
 public final class RemoteInputReplyProxy {
 	private static final String TAG = "ImNotify.ReplyProxy";
 	private static final long DEDUPE_TTL_MS = 5000L;
+	// Dedicated reply-request-code band; never shares a requestCode with any contentIntent /
+	// deleteIntent so RemoteInput delivery stays independent of the conversation launch intent.
+	private static final int REPLY_REQUEST_CODE_BASE = 0x69570000;
 
 	public interface Listener {
 		/**
@@ -76,7 +79,8 @@ public final class RemoteInputReplyProxy {
 			@NonNull String conversationId, @NonNull String messageId, long generation,
 			@NonNull DirectReplyHandler.Registration registration) {
 		ensureRegistered();
-		String key = notificationId + "|" + messageId + "|" + sequence.incrementAndGet();
+		int seq = sequence.incrementAndGet();
+		String key = notificationId + "|" + messageId + "|" + seq;
 		pending.put(key, new PendingReply(notificationId, tag, generation, conversationId,
 				messageId, registration));
 		while (pending.size() > 128) {
@@ -89,8 +93,8 @@ public final class RemoteInputReplyProxy {
 				// Data makes every proxy PendingIntent distinct without relying on request codes.
 				.setData(Uri.fromParts("imnotify", "reply", key))
 				.putExtra("imnotify.replyKey", key);
-		PendingIntent target = PendingIntent.getBroadcast(context, 0, proxy,
-				NotificationActions.mutablePendingIntentFlags());
+		PendingIntent target = PendingIntent.getBroadcast(context, REPLY_REQUEST_CODE_BASE + seq,
+				proxy, NotificationActions.mutablePendingIntentFlags());
 		return NotificationActions.buildReplyAction(target, registration.resultKey(),
 				registration.label(), registration.choices(), null);
 	}
