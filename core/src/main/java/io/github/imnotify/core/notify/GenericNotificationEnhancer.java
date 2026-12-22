@@ -201,6 +201,7 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		owned.putBoolean(OWNED_EXTRA, true);
 		owned.putString(ADAPTER_EXTRA, appId);
 		owned.putLong(GENERATION_EXTRA, generation);
+		owned.putString(CONVERSATION_EXTRA, snapshot.conversationId());
 		builder.addExtras(owned);
 		Notification notification = builder.build();
 

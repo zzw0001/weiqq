@@ -20,6 +20,8 @@ import com.oasisfeng.nevo.xposed.compat.XposedHelpers;
 
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -317,10 +319,10 @@ public final class QQAdapter implements ImAdapter {
 		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID,
 				(notificationId, tag, generation, conversationId, messageId, text, dispatched) -> {
 					if (!dispatched) return;
-					// After a successful direct reply, dismiss the notification that produced it.
-					// The generation guard keeps a newer notification with the same id alive.
-					mainHandler.postDelayed(() -> dismissRepliedNotification(
-							appContext, mainHandler, notificationId, tag, generation), 120L);
+					// Keep this notification as the latest record and clear older notifications from the
+					// same conversation.
+					mainHandler.postDelayed(() -> dismissStaleConversationNotifications(
+							appContext, mainHandler, notificationId, tag, conversationId), 150L);
 				});
 
 		final QQMediaProfile mediaProfile = (directReplySupported || imageSupported) && build != null
@@ -352,7 +354,7 @@ public final class QQAdapter implements ImAdapter {
 		}
 		final NotificationEnhancer generic = new GenericNotificationEnhancer(
 				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator, avatarProvider);
-		cleanupLifetimeExtendedNotifications(appContext, mainHandler);
+		cleanupStaleOwnedNotifications(appContext, mainHandler);
 		this.enhancer = generic;
 		this.replyProxy = proxy;
 		this.imageCoordinator = coordinator;
@@ -377,6 +379,13 @@ public final class QQAdapter implements ImAdapter {
 							param.setResult(null);
 						} else if (result.kind == EnhancementResult.Kind.REPLACE && result.notification != null) {
 							param.args[2] = result.notification;
+							final String conversationId = result.notification.extras == null ? null
+									: result.notification.extras.getString(
+											NotificationEnhancer.CONVERSATION_EXTRA);
+							if (conversationId != null) {
+								mainHandler.postDelayed(() -> dismissStaleConversationNotifications(
+										appContext, mainHandler, id, tag, conversationId), 250L);
+							}
 						}
 					} catch (Throwable failure) {
 						XposedBridge.rethrowFrameworkError(failure);
@@ -399,11 +408,6 @@ public final class QQAdapter implements ImAdapter {
 	// direct reply. While present, NotificationManagerService rejects app-initiated cancel() calls.
 	// Reposting a copy with the flag cleared replaces that state, then cancel() succeeds.
 	private static final int FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY = 0x10000;
-
-	private static void dismissRepliedNotification(@NonNull Context context, @NonNull Handler handler,
-			int notificationId, @Nullable String tag, long generation) {
-		dismissOwnedNotification(context, handler, notificationId, tag, generation, 0);
-	}
 
 	private static void dismissOwnedNotification(@NonNull Context context, @NonNull Handler handler,
 			int notificationId, @Nullable String tag, long generation, int attempt) {
@@ -465,21 +469,74 @@ public final class QQAdapter implements ImAdapter {
 		return null;
 	}
 
-	/** Cleans up notifications left stuck with the Android 15 direct-reply lifetime flag. */
-	private static void cleanupLifetimeExtendedNotifications(@NonNull Context context,
-			@NonNull Handler handler) {
+	/** Clears every older owned notification in a conversation, keeping keepId/keepTag. */
+	private static void dismissStaleConversationNotifications(@NonNull Context context,
+			@NonNull Handler handler, int keepId, @Nullable String keepTag,
+			@NonNull String conversationId) {
 		try {
 			final NotificationManager manager = context.getSystemService(NotificationManager.class);
 			if (manager == null) return;
 			for (StatusBarNotification sbn : manager.getActiveNotifications()) {
+				if (sbn.getId() == keepId && Objects.equals(keepTag, sbn.getTag())) continue;
 				final Notification active = sbn.getNotification();
 				if (active == null || active.extras == null
-						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)
-						|| (active.flags & FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY) == 0) continue;
-				dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), -1L, 0);
+						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) continue;
+				final String conversation = active.extras.getString(
+						NotificationEnhancer.CONVERSATION_EXTRA);
+				if (!conversationId.equals(conversation)) continue;
+				final long generation = active.extras.getLong(NotificationEnhancer.GENERATION_EXTRA, 0);
+				dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), generation, 0);
 			}
 		} catch (Throwable failure) {
-			Log.w(TAG, "stuck_notification_cleanup_failed type="
+			Log.w(TAG, "stale_notification_cleanup_failed type="
+					+ failure.getClass().getSimpleName());
+		}
+	}
+
+	/**
+	 * Keeps the newest owned notification per conversation and clears older/stuck ones. On
+	 * Android 15 notifications that were directly replied to carry FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY
+	 * and must be updated with the flag cleared before cancel() is accepted.
+	 */
+	private static void cleanupStaleOwnedNotifications(@NonNull Context context,
+			@NonNull Handler handler) {
+		try {
+			final NotificationManager manager = context.getSystemService(NotificationManager.class);
+			if (manager == null) return;
+			final StatusBarNotification[] activeList = manager.getActiveNotifications();
+			final Map<String, StatusBarNotification> newest = new HashMap<>();
+			for (StatusBarNotification sbn : activeList) {
+				final Notification active = sbn.getNotification();
+				if (active == null || active.extras == null
+						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) continue;
+				final String conversation = active.extras.getString(
+						NotificationEnhancer.CONVERSATION_EXTRA);
+				if (conversation == null || conversation.isEmpty()) {
+					if ((active.flags & FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY) != 0) {
+						dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), -1L, 0);
+					}
+					continue;
+				}
+				final StatusBarNotification existing = newest.get(conversation);
+				if (existing == null || active.when > existing.getNotification().when) {
+					newest.put(conversation, sbn);
+				}
+			}
+			for (StatusBarNotification sbn : activeList) {
+				final Notification active = sbn.getNotification();
+				if (active == null || active.extras == null
+						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) continue;
+				final String conversation = active.extras.getString(
+						NotificationEnhancer.CONVERSATION_EXTRA);
+				if (conversation == null || conversation.isEmpty()) continue;
+				final StatusBarNotification keep = newest.get(conversation);
+				if (keep == null || (keep.getId() == sbn.getId()
+						&& Objects.equals(keep.getTag(), sbn.getTag()))) continue;
+				final long generation = active.extras.getLong(NotificationEnhancer.GENERATION_EXTRA, 0);
+				dismissOwnedNotification(context, handler, sbn.getId(), sbn.getTag(), generation, 0);
+			}
+		} catch (Throwable failure) {
+			Log.w(TAG, "stale_notification_cleanup_failed type="
 					+ failure.getClass().getSimpleName());
 		}
 	}
