@@ -132,6 +132,7 @@ final class QQEnhanceProfile {
 	static final String TARGET_QQ_AVATAR_SERVICE =
 			"com.tencent.mobileqq.avatar.api.IQQAvatarService";
 	static final String TARGET_APP_INTERFACE = "com.tencent.common.app.AppInterface";
+	static final String METHOD_GET_CURRENT_UIN = "getCurrentUin";
 	static final String TARGET_FACE_DECODER = "com.tencent.mobileqq.app.face.IFaceDecoder";
 	static final String TARGET_FACE_DECODER_IMPL = "com.tencent.mobileqq.app.face.FaceDecoder";
 	static final String TARGET_DECODE_LISTENER =
@@ -154,6 +155,14 @@ final class QQEnhanceProfile {
 			"com.tencent.widget.PopupMenuDialog$OnDismissListener";
 	static final String METHOD_CONVERSATION_PLUS_BUILD = "conversationPlusBuild";
 	static final String METHOD_POPUP_MENU_ON_CLICK_ACTION = "onClickAction";
+
+	// Direct reply helper, verified on 9.2.70/13350. sendText/syncSendText send through QQ's NT
+	// AIO message service; syncSendText avoids the main-thread dispatcher hop.
+	static final String TARGET_MSG_SEND_HELPER = "com.tencent.qqnt.aio.api.IMsgSendHelper";
+	static final String TARGET_MSG_SEND_HELPER_IMPL =
+			"com.tencent.qqnt.aio.api.impl.MsgSendHelperImpl";
+	static final String METHOD_SEND_TEXT = "sendText";
+	static final String METHOD_SYNC_SEND_TEXT = "syncSendText";
 
 	static final String METHOD_ON_INIT_VIEW = "onInitView";
 	static final String METHOD_SET_ITEMS = "setItems";

@@ -17,6 +17,12 @@ public interface ConversationAvatarProvider {
 	@Nullable Bitmap loadAvatar(@NonNull Context context, @NonNull ConversationSnapshot snapshot);
 
 	/**
+	 * Optional avatar for the local account (the MessagingStyle "self" person). Implementations
+	 * may return null; the notification then keeps the default self presentation.
+	 */
+	@Nullable default Bitmap loadSelfAvatar(@NonNull Context context) { return null; }
+
+	/**
 	 * Optional asynchronous fallback for a cold avatar cache. Implementations may call the
 	 * callback later with a bitmap; callbacks should be ignored once the notification is stale.
 	 */

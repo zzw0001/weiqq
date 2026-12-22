@@ -310,7 +310,7 @@ public final class QQAdapter implements ImAdapter {
 		final DirectReplyHandler replyHandler = new QQDirectReplyHandler(context);
 		final RemoteInputReplyProxy proxy = new RemoteInputReplyProxy(appContext, ADAPTER_ID, null);
 
-		final QQMediaProfile mediaProfile = imageSupported && build != null
+		final QQMediaProfile mediaProfile = (directReplySupported || imageSupported) && build != null
 				? QQMediaProfile.forVersion(build.versionName, build.versionCode) : null;
 		final QQKernelBridge kernelBridge = mediaProfile != null
 				? new QQKernelBridge(context.classLoader, mediaProfile) : null;
@@ -324,7 +324,7 @@ public final class QQAdapter implements ImAdapter {
 		final ConversationExtractor extractor;
 		if (directReplySupported || imageReady) {
 			if (targetHooksInstalled.compareAndSet(false, true)) installTargetHooks(context);
-			extractor = new QQConversationExtractor();
+			extractor = new QQConversationExtractor(kernelBridge);
 		} else {
 			extractor = new StandardConversationExtractor(
 					ADAPTER_ID, "我", (conversationId, text, completion) -> completion.onResult(false, "unused"), true);

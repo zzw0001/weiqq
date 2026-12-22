@@ -162,7 +162,21 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 							.bigPicture(picture)
 							.bigLargeIcon((android.graphics.Bitmap) null));
 		} else {
-			Person self = new Person.Builder().setName(snapshot.self().displayName).setKey(snapshot.self().id).build();
+			IconCompat selfIcon = null;
+			try {
+				android.graphics.Bitmap selfAvatar = avatarProvider == null
+						? null : avatarProvider.loadSelfAvatar(context);
+				if (selfAvatar != null && !selfAvatar.isRecycled()) {
+					selfIcon = IconCompat.createWithBitmap(selfAvatar);
+				}
+			} catch (Throwable ignored) {
+				selfIcon = null;
+			}
+			Person.Builder selfBuilder = new Person.Builder()
+					.setName(snapshot.self().displayName)
+					.setKey(snapshot.self().id);
+			if (selfIcon != null) selfBuilder.setIcon(selfIcon);
+			Person self = selfBuilder.build();
 			NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self);
 			for (NormalizedMessage message : snapshot.messages()) {
 				Person person = null;

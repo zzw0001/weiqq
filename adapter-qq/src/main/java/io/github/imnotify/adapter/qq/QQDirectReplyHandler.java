@@ -38,8 +38,6 @@ final class QQDirectReplyHandler implements DirectReplyHandler {
 	private static final String REPLY_RESULT_KEY = "imnotify_reply";
 
 	private final AdapterContext adapterContext;
-	private static volatile Object sSendHelper;
-	private static volatile Method sSendText;
 
 	QQDirectReplyHandler(@NonNull AdapterContext adapterContext) {
 		this.adapterContext = adapterContext;
@@ -124,27 +122,36 @@ final class QQDirectReplyHandler implements DirectReplyHandler {
 		}
 	}
 
-	private synchronized boolean sendTextViaQq(@NonNull String peerUid, int chatType, @NonNull String content) {
+	private boolean sendTextViaQq(@NonNull String peerUid, int chatType, @NonNull String content) {
 		try {
-			Object helper = sSendHelper;
-			Method sendText = sSendText;
-			if (helper == null || sendText == null) {
-				final ClassLoader loader = adapterContext.classLoader;
-				final Class<?> qroute = Class.forName("com.tencent.mobileqq.qroute.QRoute", false, loader);
-				final Method api = qroute.getMethod("api", Class.class);
-				final Class<?> helperInterface = Class.forName("com.tencent.qqnt.aio.api.IMsgSendHelper", false, loader);
-				helper = api.invoke(null, helperInterface);
-				if (helper == null) {
-					final Class<?> impl = Class.forName("com.tencent.qqnt.aio.api.impl.MsgSendHelperImpl", false, loader);
-					helper = impl.getDeclaredConstructor().newInstance();
-				}
-				sendText = helperInterface.getMethod("sendText", String.class, int.class, String.class);
-				sendText.setAccessible(true);
-				sSendHelper = helper;
-				sSendText = sendText;
+			final ClassLoader loader = adapterContext.classLoader;
+			final Class<?> qroute = Class.forName("com.tencent.mobileqq.qroute.QRoute", false, loader);
+			final Method api = qroute.getMethod("api", Class.class);
+			final Class<?> helperInterface = Class.forName(
+					QQEnhanceProfile.TARGET_MSG_SEND_HELPER, false, loader);
+			Object helper = api.invoke(null, helperInterface);
+			if (helper == null || !helperInterface.isInstance(helper)) {
+				final Class<?> impl = Class.forName(
+						QQEnhanceProfile.TARGET_MSG_SEND_HELPER_IMPL, false, loader);
+				helper = impl.getDeclaredConstructor().newInstance();
 			}
-			sendText.invoke(helper, peerUid, chatType, content);
-			Log.i(TAG, "qq_reply_sent chatType=" + chatType);
+			Method send = null;
+			try {
+				send = helperInterface.getMethod(QQEnhanceProfile.METHOD_SYNC_SEND_TEXT,
+						String.class, int.class, String.class);
+			} catch (NoSuchMethodException ignored) {
+				// Older/synthetic helpers may only expose sendText.
+			}
+			if (send == null || send.getReturnType() != void.class) {
+				send = helperInterface.getMethod(QQEnhanceProfile.METHOD_SEND_TEXT,
+						String.class, int.class, String.class);
+				if (send.getReturnType() != void.class) {
+					throw new NoSuchMethodException("IMsgSendHelper.sendText");
+				}
+			}
+			send.setAccessible(true);
+			send.invoke(helper, peerUid, chatType, content);
+			Log.i(TAG, "qq_reply_sent chatType=" + chatType + " via=" + send.getName());
 			return true;
 		} catch (Throwable failure) {
 			Throwable cause = failure.getCause() != null ? failure.getCause() : failure;

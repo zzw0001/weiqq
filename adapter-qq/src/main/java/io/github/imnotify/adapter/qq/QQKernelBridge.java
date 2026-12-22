@@ -60,11 +60,12 @@ final class QQKernelBridge {
 		final String peerUid;
 		final String guildId;
 		final String senderUid;
+		final String senderName;
 		final List<ElementInfo> elements;
 		final Object raw;
 
 		MessageInfo(long msgId, long msgSeq, long msgTime, int chatType, String peerUid, String guildId,
-				String senderUid, List<ElementInfo> elements, Object raw) {
+				String senderUid, String senderName, List<ElementInfo> elements, Object raw) {
 			this.msgId = msgId;
 			this.msgSeq = msgSeq;
 			this.msgTime = msgTime;
@@ -72,6 +73,7 @@ final class QQKernelBridge {
 			this.peerUid = peerUid == null ? "" : peerUid;
 			this.guildId = guildId == null ? "" : guildId;
 			this.senderUid = senderUid == null ? "" : senderUid;
+			this.senderName = senderName == null ? "" : senderName;
 			this.elements = elements;
 			this.raw = raw;
 		}
@@ -115,6 +117,22 @@ final class QQKernelBridge {
 				resolved = null;
 			}
 			return resolved;
+		}
+	}
+
+	@Nullable String currentSelfUid() {
+		Resolved r = resolved();
+		if (r == null) return null;
+		try {
+			final Object mobile = r.sMobileQQ.get(null);
+			if (mobile == null) return null;
+			final Object runtime = r.peekAppRuntime.invoke(mobile);
+			if (runtime == null || !r.appRuntimeClass.isInstance(runtime)) return null;
+			final Object value = r.getCurrentUid.invoke(runtime);
+			return value instanceof String ? (String) value : null;
+		} catch (Throwable failure) {
+			Log.w(TAG, "self_uid_unavailable type=" + failure.getClass().getSimpleName());
+			return null;
 		}
 	}
 
@@ -284,6 +302,10 @@ final class QQKernelBridge {
 			String peerUid = stringField(r.recordPeerUid, record);
 			String guildId = stringField(r.recordGuildId, record);
 			String senderUid = stringField(r.recordSenderUid, record);
+			String senderName = nonNull(stringField(r.recordSendRemarkName, record));
+			if (senderName.isEmpty()) senderName = nonNull(stringField(r.recordSendNickName, record));
+			if (senderName.isEmpty()) senderName = nonNull(stringField(r.recordSendMemberName, record));
+			if (senderName.isEmpty()) senderName = nonNull(stringField(r.recordPeerName, record));
 			Object rawElements = r.recordElements.get(record);
 			List<ElementInfo> elements = new ArrayList<>();
 			if (rawElements instanceof List) {
@@ -297,11 +319,31 @@ final class QQKernelBridge {
 				}
 			}
 			return new MessageInfo(msgId, msgSeq, msgTime, chatType, peerUid, guildId, senderUid,
-					elements, record);
+					senderName, elements, record);
 		} catch (Throwable failure) {
 			Log.w(TAG, "parse_message_failed type=" + failure.getClass().getSimpleName());
 			return null;
 		}
+	}
+
+	/** Extracts the plain text from the first text element of a message; null when unavailable. */
+	@Nullable String textContent(@NonNull MessageInfo message) {
+		Resolved r = resolved();
+		if (r == null || message.elements.isEmpty()) return null;
+		try {
+			for (ElementInfo element : message.elements) {
+				if (element.elementType != 1) continue;
+				final Object textElement = r.elementTextElement.get(element.raw);
+				if (textElement == null) continue;
+				final Object content = r.textElementContent.get(textElement);
+				if (content instanceof String && !((String) content).isEmpty()) {
+					return (String) content;
+				}
+			}
+		} catch (Throwable failure) {
+			Log.w(TAG, "text_extract_failed type=" + failure.getClass().getSimpleName());
+		}
+		return null;
 	}
 
 	/** Builds QQ's deterministic local path for a non-original thumbnail tier. */
@@ -459,10 +501,15 @@ final class QQKernelBridge {
 		final Class<?> msgOperateCallbackClass;
 		final Class<?> operateCallbackClass;
 		final Class<?> picElementClass;
+		final Class<?> textElementClass;
 		final Class<?> richReqClass;
 		final Class<?> pathInfoClass;
 		final Class<?> mobileQQClass;
+		final Class<?> appRuntimeClass;
+		final Field sMobileQQ;
 		final Method qrouteApi;
+		final Method peekAppRuntime;
+		final Method getCurrentUid;
 		final Method getMsgsByMsgId;
 		final Method getLatestDbMsgs;
 		final Method getRichMediaElement;
@@ -476,8 +523,10 @@ final class QQKernelBridge {
 
 		final Field contactChatType, contactPeerUid, contactGuildId;
 		final Field recordMsgId, recordMsgSeq, recordMsgTime, recordChatType, recordPeerUid,
-				recordGuildId, recordSenderUid, recordElements;
-		final Field elementElementId, elementElementType, elementPicElement;
+				recordGuildId, recordSenderUid, recordSendRemarkName, recordSendNickName,
+				recordSendMemberName, recordPeerName, recordElements;
+		final Field elementElementId, elementElementType, elementPicElement, elementTextElement;
+		final Field textElementContent;
 		final Field picThumbPath, picMd5HexStr, picFileName, picFileUuid, picSubType,
 				picImportRichMediaContext, picIsInApplicationDataPath, picFileSize, picWidth, picHeight;
 		final Field reqMsgId, reqPeerUid, reqChatType, reqElementId, reqDownloadType, reqThumbSize,
@@ -500,9 +549,18 @@ final class QQKernelBridge {
 			msgOperateCallbackClass = load(profile.msgOperateCallbackClass);
 			operateCallbackClass = load(profile.operateCallbackClass);
 			picElementClass = load(profile.picElementClass);
+			textElementClass = load(profile.textElementClass);
 			richReqClass = load(profile.richMediaElementGetReqClass);
 			pathInfoClass = load(profile.richMediaFilePathInfoClass);
 			mobileQQClass = load(profile.mobileQQClass);
+			appRuntimeClass = load(profile.appRuntimeClass);
+			sMobileQQ = mobileQQClass.getField("sMobileQQ");
+			peekAppRuntime = mobileQQClass.getMethod("peekAppRuntime");
+			getCurrentUid = appRuntimeClass.getMethod(profile.appRuntimeCurrentUid);
+			if (getCurrentUid.getReturnType() != String.class
+					|| getCurrentUid.getParameterCount() != 0) {
+				throw new NoSuchMethodException("AppRuntime.getCurrentUid");
+			}
 
 			contactCtor = contactClass.getDeclaredConstructor();
 			contactCtor.setAccessible(true);
@@ -543,11 +601,17 @@ final class QQKernelBridge {
 			recordPeerUid = field(msgRecordClass, profile.recordPeerUid);
 			recordGuildId = field(msgRecordClass, profile.recordGuildId);
 			recordSenderUid = field(msgRecordClass, profile.recordSenderUid);
+			recordSendRemarkName = field(msgRecordClass, profile.recordSendRemarkName);
+			recordSendNickName = field(msgRecordClass, profile.recordSendNickName);
+			recordSendMemberName = field(msgRecordClass, profile.recordSendMemberName);
+			recordPeerName = field(msgRecordClass, profile.recordPeerName);
 			recordElements = field(msgRecordClass, profile.recordElements);
 
 			elementElementId = field(msgElementClass, profile.elementElementId);
 			elementElementType = field(msgElementClass, profile.elementElementType);
 			elementPicElement = field(msgElementClass, profile.elementPicElement);
+			elementTextElement = field(msgElementClass, profile.elementTextElement);
+			textElementContent = field(textElementClass, profile.textElementContent);
 
 			picThumbPath = field(picElementClass, profile.picThumbPath);
 			picMd5HexStr = field(picElementClass, profile.picMd5HexStr);

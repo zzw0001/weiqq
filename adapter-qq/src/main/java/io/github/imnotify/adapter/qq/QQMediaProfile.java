@@ -37,10 +37,12 @@ final class QQMediaProfile {
 	final String mobileQQClass = "mqq.app.MobileQQ";
 	final String appRuntimeClass = "mqq.app.AppRuntime";
 	final String getRuntimeService = "getRuntimeService";
+	final String appRuntimeCurrentUid = "getCurrentUid";
 
 	final String contactClass = "com.tencent.qqnt.kernelpublic.nativeinterface.Contact";
 	final String msgRecordClass = "com.tencent.qqnt.kernel.nativeinterface.MsgRecord";
 	final String msgElementClass = "com.tencent.qqnt.kernel.nativeinterface.MsgElement";
+	final String textElementClass = "com.tencent.qqnt.kernel.nativeinterface.TextElement";
 	final String msgOperateCallbackClass = "com.tencent.qqnt.kernel.nativeinterface.IMsgOperateCallback";
 	final String getMsgsByMsgId = "getMsgsByMsgId";
 	final String getLatestDbMsgs = "getLatestDbMsgs";
@@ -66,11 +68,17 @@ final class QQMediaProfile {
 	final String recordPeerUid = "peerUid";
 	final String recordGuildId = "guildId";
 	final String recordSenderUid = "senderUid";
+	final String recordSendRemarkName = "sendRemarkName";
+	final String recordSendNickName = "sendNickName";
+	final String recordSendMemberName = "sendMemberName";
+	final String recordPeerName = "peerName";
 	final String recordElements = "elements";
 
 	final String elementElementId = "elementId";
 	final String elementElementType = "elementType";
 	final String elementPicElement = "picElement";
+	final String elementTextElement = "textElement";
+	final String textElementContent = "content";
 
 	final String picThumbPath = "thumbPath";
 	final String picMd5HexStr = "md5HexStr";

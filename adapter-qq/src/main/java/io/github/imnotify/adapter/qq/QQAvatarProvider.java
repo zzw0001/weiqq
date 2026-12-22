@@ -52,6 +52,7 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 	private final Handler mainHandler = new Handler(Looper.getMainLooper());
 	private final Map<String, PendingAvatar> pendingAvatars = new ConcurrentHashMap<>();
 	private final Object decodeListener;
+	private final Method getCurrentUin;
 	private volatile Object avatarService;
 	private volatile Object faceDecoder;
 	private volatile boolean decodeListenerInstalled;
@@ -62,7 +63,7 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 			Class<?> kernelServiceClass, Object smallSize, Class<?> appInterfaceClass,
 			Class<?> avatarServiceClass, Method getAvatarServiceInstance,
 			Method getBitmapFromCache, Method requestDecodeFace, Class<?> decodeListenerClass,
-			Method setDecodeListener) {
+			Method setDecodeListener, Method getCurrentUin) {
 		this.loader = loader;
 		this.sMobileQQ = sMobileQQ;
 		this.peekAppRuntime = peekAppRuntime;
@@ -81,6 +82,7 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 		this.requestDecodeFace = requestDecodeFace;
 		this.decodeListenerClass = decodeListenerClass;
 		this.setDecodeListener = setDecodeListener;
+		this.getCurrentUin = getCurrentUin;
 		this.decodeListener = Proxy.newProxyInstance(loader, new Class<?>[]{decodeListenerClass},
 				(proxy, method, args) -> {
 					if ("onDecodeTaskCompleted".equals(method.getName()) && args != null
@@ -156,11 +158,17 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 			}
 			final Method setDecodeListener = faceDecoderImpl.getMethod(
 					"setDecodeTaskCompletionListener", decodeListener);
+			final Method getCurrentUin = appInterface.getMethod(
+					QQEnhanceProfile.METHOD_GET_CURRENT_UIN);
+			if (getCurrentUin.getReturnType() != String.class
+					|| getCurrentUin.getParameterCount() != 0) {
+				throw new NoSuchMethodException("AppRuntime.getCurrentUin");
+			}
 			return new QQAvatarProvider(loader, sMobileQQ, peekAppRuntime, getRuntimeService,
 					getWrapperSession, getAvatarService, getAvatarPath, getAvatarPathByUin,
 					getGroupAvatarPath, kernelService, smallSize, appInterface, hostAvatarService,
 					getAvatarServiceInstance, getBitmapFromCache, requestDecodeFace, decodeListener,
-					setDecodeListener);
+					setDecodeListener, getCurrentUin);
 		} catch (Throwable failure) {
 			Log.w(TAG, "avatar_provider_unavailable type=" + failure.getClass().getSimpleName());
 			return null;
@@ -172,14 +180,17 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 		try {
 			final TargetInfo info = parse(snapshot);
 			if (info == null) return null;
+			final int faceType = info.chatType == 2 ? FACE_TYPE_TROOP : FACE_TYPE_FRIEND;
+			final String id = info.target != null && info.target.peerUin > 0
+					? Long.toString(info.target.peerUin) : null;
 
 			// 1) Host FaceDecoder cache: the freshest avatar, shared with QQ's own chat UI.
-			final Bitmap cached = cachedFaceAvatar(info);
+			final Bitmap cached = cachedFaceAvatar(id, faceType);
 			if (cached != null) return cached;
 
 			// 2) Kernel avatar file path fallback.
 			final Object service = avatarService();
-			if (service == null) return requestFaceAvatarSync(info);
+			if (service == null) return requestFaceAvatarSync(id, faceType);
 			String path = null;
 			if (info.chatType == 2) {
 				long groupCode = info.target == null ? 0L : info.target.peerUin;
@@ -200,11 +211,38 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 					path = (String) getAvatarPathByUin.invoke(service, info.target.peerUin, smallSize);
 				}
 			}
-			if (path == null || path.isEmpty()) return requestFaceAvatarSync(info);
+			if (path == null || path.isEmpty()) return requestFaceAvatarSync(id, faceType);
 			final File file = new File(path);
-			if (!file.isFile() || !file.canRead()) return requestFaceAvatarSync(info);
+			if (!file.isFile() || !file.canRead()) return requestFaceAvatarSync(id, faceType);
 			final Bitmap fromPath = decodeAvatar(path);
-			return fromPath != null ? fromPath : requestFaceAvatarSync(info);
+			return fromPath != null ? fromPath : requestFaceAvatarSync(id, faceType);
+		} catch (Throwable failure) {
+			return null;
+		}
+	}
+
+	@Override @Nullable public Bitmap loadSelfAvatar(@NonNull Context context) {
+		try {
+			final String uin = selfUin();
+			if (uin == null || uin.isEmpty() || "0".equals(uin)) return null;
+			final Bitmap cached = cachedFaceAvatar(uin, FACE_TYPE_FRIEND);
+			if (cached != null) return cached;
+			final Object service = avatarService();
+			if (service == null) return requestFaceAvatarSync(uin, FACE_TYPE_FRIEND);
+			String path = null;
+			try {
+				path = (String) getAvatarPathByUin.invoke(service, Long.parseLong(uin), smallSize);
+			} catch (NumberFormatException ignored) {
+			}
+			if (path == null || path.isEmpty()) return requestFaceAvatarSync(uin, FACE_TYPE_FRIEND);
+			final File file = new File(path);
+			if (!file.isFile() || !file.canRead()) return requestFaceAvatarSync(uin, FACE_TYPE_FRIEND);
+			final Bitmap fromPath = decodeAvatar(path);
+			final Bitmap result = fromPath != null ? fromPath : requestFaceAvatarSync(uin, FACE_TYPE_FRIEND);
+			if (BuildConfig.DEBUG) {
+				Log.i(TAG, "self_avatar_loaded=" + (result != null));
+			}
+			return result;
 		} catch (Throwable failure) {
 			return null;
 		}
@@ -238,13 +276,11 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 	 * Blocks the notification-building worker briefly so the very first post already carries
 	 * the real avatar; SystemUI caches the collapsed conversation icon from that first post.
 	 */
-	@Nullable private Bitmap requestFaceAvatarSync(@NonNull TargetInfo info) {
-		if (info.target == null || info.target.peerUin <= 0) return null;
+	@Nullable private Bitmap requestFaceAvatarSync(@NonNull String id, int faceType) {
+		if (id == null || id.isEmpty()) return null;
 		try {
 			final Object decoder = faceDecoder();
 			if (decoder == null) return null;
-			final int faceType = info.chatType == 2 ? FACE_TYPE_TROOP : FACE_TYPE_FRIEND;
-			final String id = Long.toString(info.target.peerUin);
 			final String key = faceType + ":" + id;
 			final PendingAvatar pending = new PendingAvatar(null);
 			pendingAvatars.put(key, pending);
@@ -302,14 +338,12 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 		} catch (Throwable ignored) {}
 	}
 
-	@Nullable private Bitmap cachedFaceAvatar(@NonNull TargetInfo info) {
-		if (info.target == null || info.target.peerUin <= 0) return null;
+	@Nullable private Bitmap cachedFaceAvatar(@NonNull String id, int faceType) {
+		if (id == null || id.isEmpty()) return null;
 		try {
 			final Object decoder = faceDecoder();
 			if (decoder == null) return null;
-			final int faceType = info.chatType == 2 ? FACE_TYPE_TROOP : FACE_TYPE_FRIEND;
-			final Object value = getBitmapFromCache.invoke(decoder, faceType,
-					Long.toString(info.target.peerUin));
+			final Object value = getBitmapFromCache.invoke(decoder, faceType, id);
 			if (!(value instanceof Bitmap)) return null;
 			final Bitmap bitmap = (Bitmap) value;
 			if (bitmap.isRecycled() || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) return null;
@@ -334,6 +368,19 @@ final class QQAvatarProvider implements ConversationAvatarProvider {
 		final String peerUid = parts[2];
 		if (peerUid.isEmpty()) return null;
 		return new TargetInfo(chatType, peerUid, QQNotificationTargetStore.find(conversationId));
+	}
+
+	@Nullable private String selfUin() {
+		try {
+			final Object mobile = sMobileQQ.get(null);
+			if (mobile == null) return null;
+			final Object runtime = peekAppRuntime.invoke(mobile);
+			if (runtime == null || !appInterfaceClass.isInstance(runtime)) return null;
+			final Object value = getCurrentUin.invoke(runtime);
+			return value instanceof String ? (String) value : null;
+		} catch (Throwable failure) {
+			return null;
+		}
 	}
 
 	@Nullable private Object faceDecoder() {

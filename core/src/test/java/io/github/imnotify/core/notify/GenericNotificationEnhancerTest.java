@@ -90,4 +90,37 @@ public class GenericNotificationEnhancerTest {
 		assertNotNull(result.notification);
 		assertNotNull(result.notification.getLargeIcon());
 	}
+
+	@Test public void usesAdapterProvidedSelfAvatarForMessagingStyleUser() {
+		final Context context = RuntimeEnvironment.getApplication();
+		final Bitmap selfAvatar = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888);
+		selfAvatar.eraseColor(Color.BLUE);
+		final Notification original = new NotificationCompat.Builder(context, "chat")
+				.setSmallIcon(android.R.drawable.sym_action_chat)
+				.setContentTitle("Alice")
+				.setContentText("你好")
+				.build();
+		final ConversationExtractor extractor = request -> new ConversationSnapshot(
+				"qq", "qq|1|peer", "Alice", false, Sender.self("我"),
+				Collections.singletonList(new NormalizedMessage("qq|1|peer", "m1",
+						new Sender("peer", "Alice", false), "你好", 1000L,
+						NormalizedMessage.Kind.TEXT, null, true, false)),
+				null, null, false);
+		final ConversationAvatarProvider avatarProvider = new ConversationAvatarProvider() {
+			@Override public Bitmap loadAvatar(Context context, ConversationSnapshot snapshot) { return null; }
+			@Override public Bitmap loadSelfAvatar(Context context) { return selfAvatar; }
+		};
+		final GenericNotificationEnhancer enhancer = new GenericNotificationEnhancer(
+				"qq", extractor, null, null, null, null, avatarProvider);
+		final EnhancementResult result = enhancer.enhance(new EnhancementRequest(context,
+				context.getSystemService(NotificationManager.class), null, 9, original, null));
+
+		assertEquals(EnhancementResult.Kind.REPLACE, result.kind);
+		assertNotNull(result.notification);
+		final NotificationCompat.MessagingStyle style =
+				NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(result.notification);
+		assertNotNull(style);
+		assertNotNull(style.getUser());
+		assertNotNull(style.getUser().getIcon());
+	}
 }
