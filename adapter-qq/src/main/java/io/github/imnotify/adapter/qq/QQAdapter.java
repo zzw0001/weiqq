@@ -7,6 +7,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcel;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
@@ -318,8 +319,8 @@ public final class QQAdapter implements ImAdapter {
 					if (!dispatched) return;
 					// After a successful direct reply, dismiss the notification that produced it.
 					// The generation guard keeps a newer notification with the same id alive.
-					mainHandler.postDelayed(() -> cancelRepliedNotification(
-							appContext, notificationId, tag, generation), 120L);
+					mainHandler.postDelayed(() -> dismissRepliedNotification(
+							appContext, mainHandler, notificationId, tag, generation), 120L);
 				});
 
 		final QQMediaProfile mediaProfile = (directReplySupported || imageSupported) && build != null
@@ -351,6 +352,7 @@ public final class QQAdapter implements ImAdapter {
 		}
 		final NotificationEnhancer generic = new GenericNotificationEnhancer(
 				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator, avatarProvider);
+		cleanupLifetimeExtendedNotifications(appContext, mainHandler);
 		this.enhancer = generic;
 		this.replyProxy = proxy;
 		this.imageCoordinator = coordinator;
@@ -393,24 +395,103 @@ public final class QQAdapter implements ImAdapter {
 		return enhancer;
 	}
 
-	private static void cancelRepliedNotification(@NonNull Context context, int notificationId,
+	// Android 15 adds FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY (0x10000) to a notification after a
+	// direct reply. While present, NotificationManagerService rejects app-initiated cancel() calls.
+	// Reposting a copy with the flag cleared replaces that state, then cancel() succeeds.
+	private static final int FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY = 0x10000;
+
+	private static void dismissRepliedNotification(@NonNull Context context, @NonNull Handler handler,
+			int notificationId, @Nullable String tag, long generation) {
+		try {
+			final NotificationManager manager = context.getSystemService(NotificationManager.class);
+			if (manager == null) return;
+			final StatusBarNotification match = findOwnedNotification(manager, notificationId, tag,
+					generation);
+			if (match == null) return;
+			final Notification active = match.getNotification();
+			if (active == null) return;
+			if ((active.flags & FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY) == 0) {
+				manager.cancel(tag, notificationId);
+				Log.i(TAG, "reply_notification_dismissed id=" + notificationId);
+				return;
+			}
+			final Notification copy = copyNotification(active);
+			copy.flags &= ~FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY;
+			copy.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
+			copy.actions = null;
+			manager.notify(tag, notificationId, copy);
+			handler.postDelayed(() -> cancelOwnedNotification(context, notificationId, tag, generation),
+					100L);
+		} catch (Throwable failure) {
+			Log.w(TAG, "reply_notification_dismiss_failed type="
+					+ failure.getClass().getSimpleName());
+		}
+	}
+
+	private static void cancelOwnedNotification(@NonNull Context context, int notificationId,
 			@Nullable String tag, long generation) {
 		try {
 			final NotificationManager manager = context.getSystemService(NotificationManager.class);
 			if (manager == null) return;
-			for (StatusBarNotification sbn : manager.getActiveNotifications()) {
-				if (sbn.getId() != notificationId || !Objects.equals(tag, sbn.getTag())) continue;
-				final Notification active = sbn.getNotification();
-				if (active != null && active.extras != null
-						&& active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)
-						&& active.extras.getLong(NotificationEnhancer.GENERATION_EXTRA, 0) == generation) {
-					manager.cancel(tag, notificationId);
-					Log.i(TAG, "reply_notification_dismissed id=" + notificationId);
-				}
-				return;
-			}
+			final StatusBarNotification match = findOwnedNotification(manager, notificationId, tag,
+					generation);
+			if (match == null) return;
+			manager.cancel(tag, notificationId);
+			Log.i(TAG, "reply_notification_dismissed id=" + notificationId);
 		} catch (Throwable failure) {
 			Log.w(TAG, "reply_notification_dismiss_failed type="
+					+ failure.getClass().getSimpleName());
+		}
+	}
+
+	@NonNull private static Notification copyNotification(@NonNull Notification source) {
+		final Parcel parcel = Parcel.obtain();
+		try {
+			source.writeToParcel(parcel, 0);
+			parcel.setDataPosition(0);
+			return Notification.CREATOR.createFromParcel(parcel);
+		} finally {
+			parcel.recycle();
+		}
+	}
+
+	@Nullable private static StatusBarNotification findOwnedNotification(
+			@NonNull NotificationManager manager, int notificationId, @Nullable String tag,
+			long generation) {
+		for (StatusBarNotification sbn : manager.getActiveNotifications()) {
+			if (sbn.getId() != notificationId || !Objects.equals(tag, sbn.getTag())) continue;
+			final Notification active = sbn.getNotification();
+			if (active == null || active.extras == null) return null;
+			if (!active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)) return null;
+			if (generation >= 0 && active.extras.getLong(NotificationEnhancer.GENERATION_EXTRA, 0)
+					!= generation) return null;
+			return sbn;
+		}
+		return null;
+	}
+
+	/** Cleans up notifications left stuck with the Android 15 direct-reply lifetime flag. */
+	private static void cleanupLifetimeExtendedNotifications(@NonNull Context context,
+			@NonNull Handler handler) {
+		try {
+			final NotificationManager manager = context.getSystemService(NotificationManager.class);
+			if (manager == null) return;
+			for (StatusBarNotification sbn : manager.getActiveNotifications()) {
+				final Notification active = sbn.getNotification();
+				if (active == null || active.extras == null
+						|| !active.extras.getBoolean(NotificationEnhancer.OWNED_EXTRA, false)
+						|| (active.flags & FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY) == 0) continue;
+				final int id = sbn.getId();
+				final String tag = sbn.getTag();
+				final Notification copy = copyNotification(active);
+				copy.flags &= ~FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY;
+				copy.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
+				copy.actions = null;
+				manager.notify(tag, id, copy);
+				handler.postDelayed(() -> cancelOwnedNotification(context, id, tag, -1L), 100L);
+			}
+		} catch (Throwable failure) {
+			Log.w(TAG, "stuck_notification_cleanup_failed type="
 					+ failure.getClass().getSimpleName());
 		}
 	}
