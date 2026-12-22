@@ -51,7 +51,7 @@ final class WeChatAppearanceTransform implements AppearanceTransform {
 				if (!WeChatNotificationAppearance.isMessaging(notification)) return original;
 				try {
 					RemoteViews withImage = WeChatNotificationAppearance.withImagePreview(original,
-							context.getResources(), XposedBridge.getModuleApplicationInfo(), notification);
+							context.getResources(), ImagePreviewPresentation.moduleApplicationInfo(context), notification);
 					if (BuildConfig.DEBUG && ImagePreviewLoader.isPreview(notification)) {
 						Log.i(TAG, "source=image_render_result viewChanged=" + (withImage != original));
 					}
