@@ -93,6 +93,7 @@ public final class WeChatHookInstaller {
 		final ModuleSettings.StartupFlags flags = ModuleSettings.readStartupFlags(pref);
 		final boolean qqEnabled = pref != null
 				&& ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED);
+		if (flags.notification() || flags.markdown()) installFrameworkRenderHooks(ctx, flags, pref);
 		if (!flags.notification() && qqEnabled) {
 			// Same appearance hooks serve WeChat conversation cards and QQ image cards; install even
 			// when WeChat is disabled but QQ is enabled.
@@ -100,7 +101,6 @@ public final class WeChatHookInstaller {
 					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED),
 					ctx.processName, WeChatHookInstaller::deoptimize, new WeChatAppearanceTransform());
 		}
-		if (flags.markdown()) installFrameworkRenderHooks(ctx, flags, pref);
 	}
 
 	/** Core framework hooks, installed in both WeChat and SystemUI processes for module-owned cards. */

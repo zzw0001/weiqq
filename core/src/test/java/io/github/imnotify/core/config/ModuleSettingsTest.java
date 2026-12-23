@@ -36,6 +36,8 @@ public class ModuleSettingsTest {
 					|| ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK.equals(key)) continue;
 			assertTrue("QQ feature should default on: " + key, ModuleSettings.defaultValue(key));
 		}
+		for (String key : ModuleSettings.WECHAT_SLIM_ME_KEYS)
+			assertTrue("WeChat slim-me entry should default on: " + key, ModuleSettings.defaultValue(key));
 		for (String key : ModuleSettings.QQ_SLIM_SIDEBAR_KEYS)
 			assertTrue("QQ sidebar entry should default on: " + key, ModuleSettings.defaultValue(key));
 	}
@@ -122,6 +124,22 @@ public class ModuleSettingsTest {
 		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENABLED));
 		assertFalse(migrated.containsKey("QQEnhance.plus_menu_entry"));
 		assertFalse(migrated.containsKey("QQDecorator.voice_auto_transcribe"));
+	}
+
+	@Test public void schema30EnablesWeChatSlimMeDefaultsOnUpgrade() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_ENABLED, true);
+		old.put(ModuleSettings.KEY_WX_SLIM_ME_FAVORITES, false);
+		old.put(ModuleSettings.KEY_WX_SLIM_ME_MOMENTS, false);
+		old.put(ModuleSettings.KEY_WX_SLIM_ME_FINDER, false);
+		old.put(ModuleSettings.KEY_WX_SLIM_ME_CARDS, false);
+		old.put(ModuleSettings.KEY_WX_SLIM_ME_EMOJI, false);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 29);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_ENABLED));
+		for (String key : ModuleSettings.WECHAT_SLIM_ME_KEYS) {
+			assertEquals("slim-me option should default on after upgrade: " + key,
+					Boolean.TRUE, migrated.get(key));
+		}
 	}
 
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {

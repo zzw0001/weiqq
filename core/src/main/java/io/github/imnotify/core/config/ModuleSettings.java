@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 29;
+	public static final int CURRENT_SCHEMA_VERSION = 30;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -62,6 +62,14 @@ public final class ModuleSettings {
 	public static final String KEY_WX_DOWNLOAD_REDIRECT_DIR = "WeChatEnhance.download_redirect_dir";
 	public static final String[] WECHAT_STRING_KEYS = {
 			KEY_WX_DOWNLOAD_REDIRECT_DIR
+	};
+
+	public static final String[] WECHAT_SLIM_ME_KEYS = {
+			KEY_WX_SLIM_ME_FAVORITES,
+			KEY_WX_SLIM_ME_MOMENTS,
+			KEY_WX_SLIM_ME_FINDER,
+			KEY_WX_SLIM_ME_CARDS,
+			KEY_WX_SLIM_ME_EMOJI
 	};
 
 	public static final String[] WECHAT_ENHANCE_KEYS = {
@@ -234,6 +242,7 @@ public final class ModuleSettings {
 		if (KEY_VOICE_TRANSCRIBE.equals(key) || KEY_PRESERVE_EMOJI.equals(key)
 				|| KEY_IMAGE_PREVIEW.equals(key) || KEY_QQ_IMAGE_PREVIEW.equals(key)) return true;
 		for (String candidate : WECHAT_ENHANCE_KEYS) if (candidate.equals(key)) return true;
+		for (String candidate : WECHAT_SLIM_ME_KEYS) if (candidate.equals(key)) return true;
 		for (String candidate : QQ_ENHANCE_KEYS) if (candidate.equals(key)) return true;
 		for (String candidate : QQ_SLIM_SIDEBAR_KEYS) if (candidate.equals(key)) return true;
 		return false;
@@ -414,6 +423,10 @@ public final class ModuleSettings {
 		// Schema 17 introduces QQ settings; never overwrite a stored choice.
 		values.putIfAbsent(KEY_QQ_ENABLED, false);
 		values.putIfAbsent(KEY_QQ_IMAGE_PREVIEW, defaultValue(KEY_QQ_IMAGE_PREVIEW));
+		// Schema 30 aligns the WeChat slim-me sub-options with user-facing default-on semantics.
+		if (schemaVersion < 30) {
+			for (String key : WECHAT_SLIM_ME_KEYS) values.put(key, defaultValue(key));
+		}
 		// Schema 19/20 introduce QQ enhancement switches; never overwrite a stored choice.
 		for (String key : QQ_ENHANCE_KEYS) values.putIfAbsent(key, defaultValue(key));
 		for (String key : QQ_SLIM_SIDEBAR_KEYS) values.putIfAbsent(key, defaultValue(key));
