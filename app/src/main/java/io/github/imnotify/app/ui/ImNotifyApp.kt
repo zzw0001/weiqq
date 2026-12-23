@@ -65,6 +65,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -139,6 +141,7 @@ private val ROW_ICON_DIVIDER_INSET = 66.dp
 fun ImNotifyApp(settings: SettingsRepository) {
 	var screen by remember { mutableStateOf(Screen.HOME) }
 	var activeDialog by remember { mutableStateOf<ConfigDialog?>(null) }
+	var hideBottomBar by remember { mutableStateOf(false) }
 	val mode = settings.string(ModuleSettings.KEY_THEME_MODE, "system")
 	val dynamic = settings.bool(ModuleSettings.KEY_DYNAMIC_COLOR)
 	val systemDark = isSystemInDarkTheme()
@@ -164,16 +167,19 @@ fun ImNotifyApp(settings: SettingsRepository) {
 				Screen.HOME -> HomeScreen(settings, onOpen = { screen = it }, onConfigure = { activeDialog = it })
 				Screen.WECHAT -> WeChatScreen(settings, onConfigure = { activeDialog = it })
 				Screen.QQ -> QQScreen(settings, onConfigure = { activeDialog = it })
-				Screen.ABOUT -> AboutScreen()
+				Screen.ABOUT -> AboutScreen(onOverlayVisible = { hideBottomBar = it })
 			}
-			HyperBottomBar(
-				current = screen,
-				onSelect = {
-					activeDialog = null
-					screen = it
-				},
-				modifier = Modifier.align(Alignment.BottomCenter),
-			)
+			if (!hideBottomBar) {
+				HyperBottomBar(
+					current = screen,
+					onSelect = {
+						activeDialog = null
+						hideBottomBar = false
+						screen = it
+					},
+					modifier = Modifier.align(Alignment.BottomCenter),
+				)
+			}
 			when (activeDialog) {
 				ConfigDialog.SLIM_ME -> SlimMeConfigDialog(settings) { activeDialog = null }
 				ConfigDialog.QQ_SLIM_SIDEBAR -> QQSlimSidebarConfigDialog(settings) { activeDialog = null }
@@ -819,7 +825,7 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 }
 
 @Composable
-private fun AboutScreen() {
+private fun AboutScreen(onOverlayVisible: (Boolean) -> Unit = {}) {
 	val c = HyperTheme.colors
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
@@ -830,6 +836,12 @@ private fun AboutScreen() {
 	var downloading by remember { mutableStateOf(false) }
 	var downloadProgress by remember { mutableIntStateOf(-1) }
 	var downloadError by remember { mutableStateOf<String?>(null) }
+
+	LaunchedEffect(updateRelease != null) { onOverlayVisible(updateRelease != null) }
+	DisposableEffect(Unit) { onDispose { onOverlayVisible(false) } }
+	BackHandler(enabled = updateRelease != null) {
+		if (!downloading) updateRelease = null
+	}
 
 	HyperPage("关于", "版本信息与开源声明") {
 		item {
