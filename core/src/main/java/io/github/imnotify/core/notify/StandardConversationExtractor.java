@@ -117,15 +117,6 @@ public final class StandardConversationExtractor implements ConversationExtracto
 				replyCallback, "回复", replyAvailable);
 	}
 
-	public static boolean isVoicePlaceholder(@Nullable CharSequence text) {
-		if (text == null) return false;
-		String value = text.toString().trim();
-		return "[语音]".equals(value) || value.startsWith("[语音]")
-				|| "语音".equals(value) || "语音消息".equals(value)
-				|| "[语音消息]".equals(value) || "[Voice]".equalsIgnoreCase(value)
-				|| "[Audio]".equalsIgnoreCase(value);
-	}
-
 	public static boolean isImagePlaceholder(@Nullable CharSequence text) {
 		if (text == null) return false;
 		String value = text.toString().trim();

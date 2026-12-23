@@ -682,16 +682,6 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 						highlighted = highlightKey == ModuleSettings.KEY_QQ_ENABLED,
 						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_ENABLED, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "语音转文字",
-						subtitle = "自动转写语音消息并写入通知（版本画像门禁）",
-						checked = settings.bool(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE),
-						icon = Icons.Default.Phone,
-						modifier = rowModifiers[ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE] ?: Modifier,
-						highlighted = highlightKey == ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE,
-						highlightTick = highlightTick,
-					) { settings.setBool(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE, it) }
 				}
 			}
 		}
@@ -1388,7 +1378,6 @@ private fun keywordsFor(key: String): String = when (key) {
 	ModuleSettings.KEY_WX_BLOCK_AUTO_BRIGHTNESS -> "亮度 自动 调亮 屏幕 阻止 liangdu pingmu"
 	SEARCH_KEY_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
 	ModuleSettings.KEY_QQ_ENABLED -> "qq 增强 总开关 启用 qq enable"
-	ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE -> "语音 转文字 转写 通知 yuyin zhuanwenzi voice transcribe"
 	ModuleSettings.KEY_QQ_IMAGE_PREVIEW -> "qq 图片 预览 通知 压缩图 缩略图 tupian yulan image preview"
 	ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW -> "qq秀 屏蔽 隐藏 标题栏 qq show"
 	ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION -> "游戏 动画 屏蔽 彩蛋 文本 youxi donghua"
@@ -1433,7 +1422,6 @@ private val WECHAT_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
 
 private val QQ_SEARCH_ENTRIES: List<SearchEntry> = listOf(
 	SearchEntry(ModuleSettings.KEY_QQ_ENABLED, "启用 QQ 增强", "关闭后跳过全部 QQ Hook 安装", "通知增强", 1, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_QQ_ENABLED)),
-	SearchEntry(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE, "语音转文字", "自动转写语音消息并写入通知（版本画像门禁）", "通知增强", 1, Icons.Default.Phone, keywordsFor(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE)),
 	SearchEntry(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, "通知内显示图片", "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载", "图片预览", 2, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_QQ_IMAGE_PREVIEW)),
 	SearchEntry(SEARCH_KEY_QQ_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 2, Icons.Default.Settings, keywordsFor(SEARCH_KEY_QQ_IMAGE_WAIT)),
 ) + QQ_ENHANCE_TOGGLES.map {

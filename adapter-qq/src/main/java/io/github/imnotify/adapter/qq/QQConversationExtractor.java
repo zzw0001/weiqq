@@ -87,8 +87,6 @@ final class QQConversationExtractor implements ConversationExtractor {
 			final boolean image = message.kind() == NormalizedMessage.Kind.IMAGE
 					|| StandardConversationExtractor.isImagePlaceholder(text)
 					|| (message.image() != null && message.image().isPresent());
-			final boolean voice = !image && (message.kind() == NormalizedMessage.Kind.VOICE
-					|| StandardConversationExtractor.isVoicePlaceholder(text));
 			Sender sender = message.sender();
 			if (!sender.self && !group && !displayTitle.isEmpty()) {
 				sender = new Sender(sender.id, displayTitle, false);
@@ -110,8 +108,8 @@ final class QQConversationExtractor implements ConversationExtractor {
 						message.firstAppearance(), true));
 			} else {
 				messages.add(new NormalizedMessage(conversationId, messageId, sender, text,
-						message.timestamp(), voice ? NormalizedMessage.Kind.VOICE : message.kind(),
-						message.image(), message.firstAppearance(), message.placeholderForImage()));
+						message.timestamp(), message.kind(), message.image(),
+						message.firstAppearance(), message.placeholderForImage()));
 			}
 		}
 		return new ConversationSnapshot(base.appId(), conversationId, displayTitle, group,
@@ -141,23 +139,8 @@ final class QQConversationExtractor implements ConversationExtractor {
 			final String selfUid = bridge.currentSelfUid();
 			final long fallbackTime = current.get(current.size() - 1).timestamp();
 			final List<NormalizedMessage> all = new ArrayList<>();
-			String latestVoiceTranscript = null;
 			for (QQKernelBridge.MessageInfo message : sorted) {
-				final QQKernelBridge.ElementInfo ptt = message.firstPttElement();
-				final String text;
-				final NormalizedMessage.Kind kind;
-				if (ptt != null) {
-					final String cached = bridge.pttText(message);
-					if (target.msgUniqueId > 0 && message.msgId == target.msgUniqueId
-							&& cached != null && !cached.isEmpty()) {
-						latestVoiceTranscript = cached;
-					}
-					text = voiceDisplayText(cached);
-					kind = NormalizedMessage.Kind.VOICE;
-				} else {
-					text = bridge.textContent(message);
-					kind = NormalizedMessage.Kind.TEXT;
-				}
+				final String text = bridge.textContent(message);
 				if (text == null || text.isEmpty()) continue;
 				final String senderUid = message.senderUid;
 				final boolean self = isSelfMessage(message, selfUid, target);
@@ -168,28 +151,13 @@ final class QQConversationExtractor implements ConversationExtractor {
 								displayName, false);
 				final long timestamp = normalizedTime(message.msgTime, fallbackTime);
 				all.add(new NormalizedMessage(conversationId, qqMessageId(message.msgId),
-						sender, text, timestamp, kind, null, true, false));
+						sender, text, timestamp, NormalizedMessage.Kind.TEXT, null, true, false));
 			}
 			final NormalizedMessage latest = current.get(current.size() - 1);
 			int latestIndex = findDuplicate(all, latest);
 			if (latestIndex < 0) all.add(latest);
-			else {
-				final NormalizedMessage existing = all.get(latestIndex);
-				if (existing.kind() == NormalizedMessage.Kind.VOICE
-						&& latest.kind() != NormalizedMessage.Kind.IMAGE) {
-					String mergedText = latest.text();
-					if (latestVoiceTranscript != null && !latestVoiceTranscript.isEmpty()
-							&& !mergedText.contains(latestVoiceTranscript)) {
-						mergedText = mergedText.isEmpty() ? latestVoiceTranscript
-								: mergedText + "\n" + latestVoiceTranscript;
-					}
-					all.set(latestIndex, new NormalizedMessage(latest.conversationId(),
-							latest.messageId(), latest.sender(), mergedText, latest.timestamp(),
-							NormalizedMessage.Kind.VOICE, latest.image(),
-							latest.firstAppearance(), latest.placeholderForImage()));
-				} else if (latest.kind() == NormalizedMessage.Kind.IMAGE || latest.hasImageSource()) {
-					all.set(latestIndex, latest);
-				}
+			else if (latest.kind() == NormalizedMessage.Kind.IMAGE || latest.hasImageSource()) {
+				all.set(latestIndex, latest);
 			}
 			if (all.isEmpty()) return current;
 
@@ -239,13 +207,6 @@ final class QQConversationExtractor implements ConversationExtractor {
 		} catch (Throwable failure) {
 			return current;
 		}
-	}
-
-	private static String voiceDisplayText(@Nullable String cachedTranscript) {
-		if (cachedTranscript == null || cachedTranscript.isEmpty()) return "[语音]";
-		String text = cachedTranscript.length() > 4000
-				? cachedTranscript.substring(0, 4000) : cachedTranscript;
-		return "[语音]\n" + text;
 	}
 
 	private static int findDuplicate(@NonNull List<NormalizedMessage> messages,

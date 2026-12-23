@@ -70,7 +70,6 @@ public final class QQAdapter implements ImAdapter {
 	private volatile NotificationEnhancer enhancer;
 	private volatile RemoteInputReplyProxy replyProxy;
 	private volatile ImageLoadCoordinator imageCoordinator;
-	@Nullable private volatile QQVoiceTranscriptionProvider voiceProvider;
 
 	@Override @NonNull public AdapterDescriptor descriptor() {
 		return DESCRIPTOR;
@@ -377,18 +376,12 @@ public final class QQAdapter implements ImAdapter {
 		if (BuildConfig.DEBUG) {
 			Log.i(TAG, "avatar_provider=" + (avatarProvider != null));
 		}
-		final QQVoiceTranscriptionProvider voiceProvider = kernelBridge != null && bridgeReady
-				&& kernelBridge.isVoiceTranscriptionAvailable()
-				? new QQVoiceTranscriptionProvider(context, kernelBridge) : null;
-		Log.i(TAG, "voice_provider=" + (voiceProvider != null ? "ready" : "off"));
 		final NotificationEnhancer generic = new GenericNotificationEnhancer(
-				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator, avatarProvider,
-				voiceProvider);
+				ADAPTER_ID, extractor, replyHandler, proxy, imageProvider, coordinator, avatarProvider);
 		cleanupStaleOwnedNotifications(appContext, mainHandler);
 		this.enhancer = generic;
 		this.replyProxy = proxy;
 		this.imageCoordinator = coordinator;
-		this.voiceProvider = voiceProvider;
 		try {
 			Method notify = XposedHelpers.findMethodExact(NotificationManager.class, "notify",
 					String.class, int.class, Notification.class);
@@ -601,7 +594,6 @@ public final class QQAdapter implements ImAdapter {
 		try {
 			if (replyProxy != null) replyProxy.unregister();
 			if (imageCoordinator != null) imageCoordinator.shutdown();
-			if (voiceProvider != null) voiceProvider.shutdown();
 		} catch (RuntimeException ignored) {}
 	}
 }

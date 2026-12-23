@@ -46,10 +46,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 	@Nullable private final ImagePreviewProvider imageProvider;
 	@Nullable private final ImageLoadCoordinator imageCoordinator;
 	@Nullable private final ConversationAvatarProvider avatarProvider;
-	@Nullable private final VoiceTranscriptionProvider voiceProvider;
-	private static final int MAX_TRANSCRIPT_LENGTH = 4000;
-	private static final String VOICE_TRANSCRIPT_ID_EXTRA = "io.github.imnotify.voice_transcript_id";
-	private static final String VOICE_TRANSCRIPT_TEXT_EXTRA = "io.github.imnotify.voice_transcript_text";
 	private final Handler mainHandler = new Handler(Looper.getMainLooper());
 	private final AtomicLong generations = new AtomicLong();
 
@@ -63,14 +59,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 			@Nullable DirectReplyHandler replyHandler, @Nullable RemoteInputReplyProxy replyProxy,
 			@Nullable ImagePreviewProvider imageProvider, @Nullable ImageLoadCoordinator imageCoordinator,
 			@Nullable ConversationAvatarProvider avatarProvider) {
-		this(appId, extractor, replyHandler, replyProxy, imageProvider, imageCoordinator, avatarProvider, null);
-	}
-
-	public GenericNotificationEnhancer(@NonNull String appId, @NonNull ConversationExtractor extractor,
-			@Nullable DirectReplyHandler replyHandler, @Nullable RemoteInputReplyProxy replyProxy,
-			@Nullable ImagePreviewProvider imageProvider, @Nullable ImageLoadCoordinator imageCoordinator,
-			@Nullable ConversationAvatarProvider avatarProvider,
-			@Nullable VoiceTranscriptionProvider voiceProvider) {
 		this.appId = appId;
 		this.extractor = extractor;
 		this.replyHandler = replyHandler;
@@ -78,7 +66,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		this.imageProvider = imageProvider;
 		this.imageCoordinator = imageCoordinator;
 		this.avatarProvider = avatarProvider;
-		this.voiceProvider = voiceProvider;
 	}
 
 	@Override @NonNull
@@ -100,7 +87,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 
 			scheduleImagePreview(request, snapshot, generation, replyAction);
 			scheduleAvatar(request, snapshot, generation, replyAction);
-			scheduleVoice(request, snapshot, generation, replyAction);
 			return EnhancementResult.replace(built);
 		} catch (Throwable failure) {
 			// Any failure keeps the host notification exactly as posted.
@@ -187,11 +173,7 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		}
 
 		NormalizedMessage latest = snapshot.latestMessage();
-		final String transcript = voiceTranscriptFor(original, snapshot);
 		String latestText = latest == null ? "" : latest.text();
-		if (transcript != null && !latestText.contains(transcript)) {
-			latestText = latestText.isEmpty() ? transcript : latestText + "\n" + transcript;
-		}
 		if (picture != null && latest != null) {
 			// Generic fallback preview: a single image message replaces the text style.
 			builder.setContentText(latest.text())
@@ -215,9 +197,7 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 			if (selfIcon != null) selfBuilder.setIcon(selfIcon);
 			Person self = selfBuilder.build();
 			NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self);
-			final java.util.List<NormalizedMessage> allMessages = snapshot.messages();
-			for (int index = 0; index < allMessages.size(); index++) {
-				NormalizedMessage message = allMessages.get(index);
+			for (NormalizedMessage message : snapshot.messages()) {
 				Person person = null;
 				if (!message.sender().self) {
 					final Person.Builder personBuilder = new Person.Builder()
@@ -227,9 +207,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 					person = personBuilder.build();
 				}
 				String text = message.text().isEmpty() ? " " : message.text();
-				if (transcript != null && index == allMessages.size() - 1 && !text.contains(transcript)) {
-					text = message.text().isEmpty() ? transcript : message.text() + "\n" + transcript;
-				}
 				style.addMessage(new NotificationCompat.MessagingStyle.Message(text, message.timestamp(), person));
 			}
 			style.setGroupConversation(snapshot.isGroup());
@@ -252,10 +229,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		owned.putString(ADAPTER_EXTRA, appId);
 		owned.putLong(GENERATION_EXTRA, generation);
 		owned.putString(CONVERSATION_EXTRA, snapshot.conversationId());
-		if (transcript != null && latest != null) {
-			owned.putString(VOICE_TRANSCRIPT_ID_EXTRA, latest.messageId());
-			owned.putString(VOICE_TRANSCRIPT_TEXT_EXTRA, transcript);
-		}
 		builder.addExtras(owned);
 		Notification notification = builder.build();
 
@@ -270,95 +243,6 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		if (replyAction != null) actions.add(replyAction);
 		notification.actions = actions.isEmpty() ? null : actions.toArray(new Notification.Action[0]);
 		return notification;
-	}
-
-	private void scheduleVoice(EnhancementRequest request, ConversationSnapshot snapshot,
-			long generation, @Nullable Notification.Action replyAction) {
-		if (voiceProvider == null || !voiceProvider.isEnabled()) return;
-		NormalizedMessage latest = snapshot.latestMessage();
-		if (latest == null || latest.kind() != NormalizedMessage.Kind.VOICE) return;
-		final Context appContext = request.context;
-		final int id = request.id;
-		final String tag = request.tag;
-		try {
-			voiceProvider.request(snapshot, transcript -> {
-				if (transcript == null || transcript.isEmpty()) return;
-				mainHandler.post(() -> publishVoice(appContext, id, tag, generation, snapshot,
-						replyAction, transcript, 0));
-			});
-		} catch (Throwable ignored) {
-			// Voice transcription is best-effort; the rebuilt notification stays valid.
-		}
-	}
-
-	private void publishVoice(Context context, int id, @Nullable String tag, long generation,
-			ConversationSnapshot snapshot, @Nullable Notification.Action replyAction,
-			@NonNull String transcript, int attempt) {
-		try {
-			NotificationManager manager = context.getSystemService(NotificationManager.class);
-			if (manager == null) return;
-			Notification active = null;
-			for (android.service.notification.StatusBarNotification sbn : manager.getActiveNotifications()) {
-				if (sbn.getId() == id && java.util.Objects.equals(tag, sbn.getTag())) {
-					active = sbn.getNotification();
-					break;
-				}
-			}
-			if (active == null) {
-				if (attempt < 3) {
-					mainHandler.postDelayed(() -> publishVoice(context, id, tag, generation, snapshot,
-							replyAction, transcript, attempt + 1), 150L);
-				}
-				return;
-			}
-			if (active.extras == null || !active.extras.getBoolean(OWNED_EXTRA, false)
-					|| active.extras.getLong(GENERATION_EXTRA, 0) != generation) return;
-			NormalizedMessage latest = snapshot.latestMessage();
-			if (latest == null || latest.kind() != NormalizedMessage.Kind.VOICE) return;
-			String bounded = boundedTranscript(transcript);
-			if (bounded.isEmpty()) return;
-			String original = latest.text();
-			if (original.contains(bounded)) return;
-			String combined = original.isEmpty() ? bounded : original + "\n" + bounded;
-			List<NormalizedMessage> messages = new ArrayList<>(snapshot.messages());
-			messages.set(messages.size() - 1, new NormalizedMessage(latest.conversationId(),
-					latest.messageId(), latest.sender(), combined, latest.timestamp(),
-					NormalizedMessage.Kind.VOICE, latest.image(), latest.firstAppearance(),
-					latest.placeholderForImage()));
-			ConversationSnapshot updatedSnapshot = new ConversationSnapshot(snapshot.appId(),
-					snapshot.conversationId(), snapshot.title(), snapshot.isGroup(), snapshot.self(),
-					messages, snapshot.replyCallback(), snapshot.replyLabel(), snapshot.isReplyAvailable());
-			Notification updated = build(context, active, updatedSnapshot, generation, replyAction,
-					null, null);
-			if (updated == null) return;
-			if (updated.extras == null) updated.extras = new Bundle();
-			updated.extras.putString(VOICE_TRANSCRIPT_ID_EXTRA, latest.messageId());
-			updated.extras.putString(VOICE_TRANSCRIPT_TEXT_EXTRA, bounded);
-			updated.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
-			manager.notify(tag, id, updated);
-		} catch (Throwable ignored) {
-			// Any failure keeps the already posted notification unchanged.
-		}
-	}
-
-	@Nullable private static String voiceTranscriptFor(Notification original,
-			ConversationSnapshot snapshot) {
-		if (original.extras == null) return null;
-		final String id = original.extras.getString(VOICE_TRANSCRIPT_ID_EXTRA);
-		final String text = original.extras.getString(VOICE_TRANSCRIPT_TEXT_EXTRA);
-		final NormalizedMessage latest = snapshot.latestMessage();
-		if (id == null || text == null || text.isEmpty() || latest == null
-				|| latest.kind() != NormalizedMessage.Kind.VOICE) return null;
-		return latest.messageId().equals(id) ? text : null;
-	}
-
-	@NonNull private static String boundedTranscript(@Nullable String transcript) {
-		if (transcript == null) return "";
-		String trimmed = transcript.trim();
-		if (trimmed.isEmpty()) return "";
-		int end = Math.min(MAX_TRANSCRIPT_LENGTH, trimmed.length());
-		if (end < trimmed.length() && end > 0 && Character.isHighSurrogate(trimmed.charAt(end - 1))) end--;
-		return trimmed.substring(0, end);
 	}
 
 	private void scheduleImagePreview(EnhancementRequest request, ConversationSnapshot snapshot,

@@ -16,7 +16,6 @@ public class ModuleSettingsTest {
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_VOICE_TRANSCRIBE));
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW));
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_IMAGE_PREVIEW));
-		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE));
 		assertTrue(ModuleSettings.defaultValue(ModuleSettings.KEY_PRESERVE_EMOJI));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_IMAGE_PREVIEW_LARGE));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_MARKDOWN));
@@ -114,17 +113,15 @@ public class ModuleSettingsTest {
 		assertFalse(migrated.containsKey("QQDecorator.swipe_to_read"));
 	}
 
-	@Test public void schema28AddsQqVoiceTranscriptionAndDropsPlusMenuSwitch() {
+	@Test public void schema29DropsRemovedFeatureKeysAndPreservesStoredChoices() {
 		Map<String, Boolean> old = new LinkedHashMap<>();
 		old.put(ModuleSettings.KEY_QQ_ENABLED, true);
-		old.put(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE, false);
 		old.put("QQEnhance.plus_menu_entry", false);
-		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 27);
+		old.put("QQDecorator.voice_auto_transcribe", true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 28);
 		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_QQ_ENABLED));
-		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE));
 		assertFalse(migrated.containsKey("QQEnhance.plus_menu_entry"));
-		Map<String, Boolean> fresh = ModuleSettings.migratedLocalValues(new LinkedHashMap<>(), 27);
-		assertEquals(Boolean.TRUE, fresh.get(ModuleSettings.KEY_QQ_VOICE_TRANSCRIBE));
+		assertFalse(migrated.containsKey("QQDecorator.voice_auto_transcribe"));
 	}
 
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
