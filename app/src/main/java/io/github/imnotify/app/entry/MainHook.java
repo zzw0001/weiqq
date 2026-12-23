@@ -30,6 +30,7 @@ import io.github.imnotify.core.ModuleRuntimeInfo;
 import io.github.imnotify.core.adapter.AdapterContext;
 import io.github.imnotify.core.adapter.AdapterRegistry;
 import io.github.imnotify.core.adapter.ImAdapter;
+import io.github.imnotify.core.bridge.HostRestart;
 import io.github.imnotify.core.config.ModuleSettings;
 import io.github.libxposed.api.XposedModule;
 
@@ -180,6 +181,7 @@ public class MainHook extends XposedModule {
 						Context context = (Context) param.getResult();
 						if (context != null && ref.compareAndSet(null, context)) {
 							NevoDecoratorService.setAppContext(context);
+							HostRestart.install(context);
 							synchronized (systemUiContexts) {
 								for (AdapterContext ctx : systemUiContexts) ctx.attachAppContext(context);
 							}

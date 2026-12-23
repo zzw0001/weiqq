@@ -249,7 +249,7 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit,
 	val moduleEnabled = settings.bool(ModuleSettings.KEY_MODULE_ENABLED)
 	val wxEnabled = settings.bool(ModuleSettings.KEY_ENABLED)
 	val qqEnabled = settings.bool(ModuleSettings.KEY_QQ_ENABLED)
-	HyperPage("WQ", "模块总览与外观") {
+	HyperPage("WQ", "模块总览与外观", actions = { RestartSystemUiButton() }) {
 		item {
 			HyperCard {
 				Row(
@@ -396,6 +396,84 @@ private fun RestartAppButton(appName: String, packageName: String) {
 	}
 }
 
+@Composable
+private fun RestartSystemUiButton() {
+	val context = LocalContext.current
+	val c = HyperTheme.colors
+	var restarting by remember { mutableStateOf(false) }
+	Row(
+		modifier = Modifier
+			.clip(RoundedCornerShape(14.dp))
+			.background(c.accentSoft)
+			.clickable(enabled = !restarting) {
+				if (!restarting) {
+					restarting = true
+					restartSystemUi(context) { restarting = false }
+				}
+			}
+			.padding(horizontal = 10.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(
+			Icons.Default.Refresh,
+			contentDescription = null,
+			tint = c.accent,
+			modifier = Modifier.size(16.dp),
+		)
+		Spacer(Modifier.width(4.dp))
+		Text(
+			text = if (restarting) "重启中" else "重启系统界面",
+			color = c.accent,
+			fontSize = 12.sp,
+			fontWeight = FontWeight.SemiBold,
+			maxLines = 1,
+		)
+	}
+}
+
+private fun restartSystemUi(context: Context, onDone: () -> Unit) {
+	val appContext = context.applicationContext
+	val mainHandler = Handler(Looper.getMainLooper())
+	// SystemUI loads the module's guarded HostRestart receiver; killing its process makes the
+	// platform restart the persistent SystemUI service with fresh module code and resources.
+	try {
+		appContext.sendBroadcast(
+			Intent("io.github.imnotify.action.RESTART_HOST").setPackage("com.android.systemui"),
+		)
+	} catch (_: Throwable) {
+	}
+	Thread {
+		for (candidate in RESTART_SU_PATHS) {
+			if (!java.io.File(candidate).canExecute()) continue
+			try {
+				val process = ProcessBuilder(candidate, "-c",
+					"pkill -f com.android.systemui || am force-stop com.android.systemui")
+					.redirectErrorStream(true)
+					.start()
+				val deadline = System.nanoTime() + 1_500_000_000L
+				while (process.isAlive && System.nanoTime() < deadline) {
+					try {
+						Thread.sleep(50L)
+					} catch (interrupted: InterruptedException) {
+						Thread.currentThread().interrupt()
+						break
+					}
+				}
+				if (process.isAlive) process.destroy()
+				if (process.exitValue() == 0) break
+			} catch (_: Throwable) {
+			}
+		}
+		mainHandler.postDelayed({
+			try {
+				Toast.makeText(appContext, "正在重启系统界面", Toast.LENGTH_SHORT).show()
+			} catch (_: Throwable) {
+			}
+			onDone()
+		}, 1200L)
+	}.start()
+}
+
 private fun restartApp(context: Context, packageName: String, appName: String, onDone: () -> Unit) {
 	val appContext = context.applicationContext
 	val launchIntent = appContext.packageManager.getLaunchIntentForPackage(packageName)
@@ -492,7 +570,12 @@ private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialo
 		subtitle = "通知增强与扩展功能",
 		state = listState,
 		frozenHeader = true,
-		actions = { RestartAppButton("微信", "com.tencent.mm") },
+		actions = {
+			Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				RestartAppButton("微信", "com.tencent.mm")
+				RestartSystemUiButton()
+			}
+		},
 	) {
 		item {
 			SupportCard(
@@ -644,7 +727,12 @@ private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -
 		subtitle = "通知增强、直接回复、图片预览与界面精简",
 		state = listState,
 		frozenHeader = true,
-		actions = { RestartAppButton("QQ", "com.tencent.mobileqq") },
+		actions = {
+			Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				RestartAppButton("QQ", "com.tencent.mobileqq")
+				RestartSystemUiButton()
+			}
+		},
 	) {
 		item {
 			SupportCard(
