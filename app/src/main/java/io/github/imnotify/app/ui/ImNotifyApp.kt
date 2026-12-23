@@ -1,12 +1,20 @@
 package io.github.imnotify.app.ui
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,13 +26,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -52,6 +65,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -63,27 +78,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import io.github.imnotify.adapter.qq.QQVersionSupport
+import io.github.imnotify.app.R
 import io.github.imnotify.app.SettingsRepository
 import io.github.imnotify.app.ui.theme.HyperTheme
 import io.github.imnotify.app.ui.theme.ImNotifyTheme
+import io.github.imnotify.app.update.ReleaseInfo
+import io.github.imnotify.app.update.UpdateChecker
 import io.github.imnotify.core.adapter.BuildId
 import io.github.imnotify.core.adapter.Capability
 import io.github.imnotify.core.adapter.Feature
 import io.github.imnotify.core.adapter.SupportReport
 import io.github.imnotify.core.config.ModuleSettings
 import io.github.imnotify.core.media.ImagePolicy
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class Screen(val label: String, val icon: ImageVector) {
@@ -93,7 +124,7 @@ private enum class Screen(val label: String, val icon: ImageVector) {
 	ABOUT("关于", Icons.Default.Info),
 }
 
-private enum class ConfigDialog { SLIM_ME, DOWNLOAD_REDIRECT }
+private enum class ConfigDialog { SLIM_ME, QQ_SLIM_SIDEBAR, DOWNLOAD_REDIRECT, QQ_DOWNLOAD_REDIRECT, HOOK_FAILURES }
 
 private data class FeatureToggle(
 	val key: String,
@@ -110,6 +141,7 @@ private val ROW_ICON_DIVIDER_INSET = 66.dp
 fun ImNotifyApp(settings: SettingsRepository) {
 	var screen by remember { mutableStateOf(Screen.HOME) }
 	var activeDialog by remember { mutableStateOf<ConfigDialog?>(null) }
+	var hideBottomBar by remember { mutableStateOf(false) }
 	val mode = settings.string(ModuleSettings.KEY_THEME_MODE, "system")
 	val dynamic = settings.bool(ModuleSettings.KEY_DYNAMIC_COLOR)
 	val systemDark = isSystemInDarkTheme()
@@ -132,22 +164,28 @@ fun ImNotifyApp(settings: SettingsRepository) {
 		BackHandler(enabled = activeDialog == null && screen != Screen.HOME) { screen = Screen.HOME }
 		Box(Modifier.fillMaxSize().background(c.background)) {
 			when (screen) {
-				Screen.HOME -> HomeScreen(settings, onOpen = { screen = it })
+				Screen.HOME -> HomeScreen(settings, onOpen = { screen = it }, onConfigure = { activeDialog = it })
 				Screen.WECHAT -> WeChatScreen(settings, onConfigure = { activeDialog = it })
-				Screen.QQ -> QQScreen(settings)
-				Screen.ABOUT -> AboutScreen()
+				Screen.QQ -> QQScreen(settings, onConfigure = { activeDialog = it })
+				Screen.ABOUT -> AboutScreen(onOverlayVisible = { hideBottomBar = it })
 			}
-			HyperBottomBar(
-				current = screen,
-				onSelect = {
-					activeDialog = null
-					screen = it
-				},
-				modifier = Modifier.align(Alignment.BottomCenter),
-			)
+			if (!hideBottomBar) {
+				HyperBottomBar(
+					current = screen,
+					onSelect = {
+						activeDialog = null
+						hideBottomBar = false
+						screen = it
+					},
+					modifier = Modifier.align(Alignment.BottomCenter),
+				)
+			}
 			when (activeDialog) {
 				ConfigDialog.SLIM_ME -> SlimMeConfigDialog(settings) { activeDialog = null }
+				ConfigDialog.QQ_SLIM_SIDEBAR -> QQSlimSidebarConfigDialog(settings) { activeDialog = null }
 				ConfigDialog.DOWNLOAD_REDIRECT -> DownloadRedirectDialog(settings) { activeDialog = null }
+				ConfigDialog.QQ_DOWNLOAD_REDIRECT -> QQDownloadRedirectDialog(settings) { activeDialog = null }
+				ConfigDialog.HOOK_FAILURES -> HookFailuresDialog(settings) { activeDialog = null }
 				null -> Unit
 			}
 		}
@@ -217,12 +255,13 @@ private fun HyperBottomBar(
 }
 
 @Composable
-private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit) {
+private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit,
+		onConfigure: (ConfigDialog) -> Unit) {
 	val c = HyperTheme.colors
 	val moduleEnabled = settings.bool(ModuleSettings.KEY_MODULE_ENABLED)
 	val wxEnabled = settings.bool(ModuleSettings.KEY_ENABLED)
 	val qqEnabled = settings.bool(ModuleSettings.KEY_QQ_ENABLED)
-	HyperPage("IM 通知增强", "模块总览与外观") {
+	HyperPage("WQ", "模块总览与外观", actions = { RestartSystemUiButton() }) {
 		item {
 			HyperCard {
 				Row(
@@ -270,11 +309,23 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit) {
 					HyperDivider(ROW_ICON_DIVIDER_INSET)
 					HyperNavRow(
 						title = "QQ",
-						subtitle = "通用通知增强（Hook 骨架，版本适配进行中）",
+						subtitle = "通知重建 · 直接回复 · 图片预览 · 扩展增强",
 						icon = Icons.Default.Email,
 						trailingText = if (qqEnabled) "已开启" else "已关闭",
 						trailingActive = qqEnabled,
 						onClick = { onOpen(Screen.QQ) },
+					)
+				}
+			}
+		}
+		item {
+			HyperSection("诊断") {
+				HyperCard {
+					HyperNavRow(
+						title = "Hook 异常记录",
+						subtitle = "查看各注入进程的 Hook 异常捕获与自动回退记录",
+						icon = Icons.Default.Warning,
+						onClick = { onConfigure(ConfigDialog.HOOK_FAILURES) },
 					)
 				}
 			}
@@ -324,6 +375,182 @@ private fun HomeScreen(settings: SettingsRepository, onOpen: (Screen) -> Unit) {
 }
 
 @Composable
+private fun RestartAppButton(appName: String, packageName: String) {
+	val context = LocalContext.current
+	val c = HyperTheme.colors
+	var restarting by remember { mutableStateOf(false) }
+	Row(
+		modifier = Modifier
+			.clip(RoundedCornerShape(14.dp))
+			.background(c.accentSoft)
+			.clickable(enabled = !restarting) {
+				if (!restarting) {
+					restarting = true
+					restartApp(context, packageName, appName) { restarting = false }
+				}
+			}
+			.padding(horizontal = 12.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(
+			Icons.Default.Refresh,
+			contentDescription = null,
+			tint = c.accent,
+			modifier = Modifier.size(16.dp),
+		)
+		Spacer(Modifier.width(5.dp))
+		Text(
+			text = if (restarting) "重启中" else "重启",
+			color = c.accent,
+			fontSize = 13.sp,
+			fontWeight = FontWeight.SemiBold,
+		)
+	}
+}
+
+@Composable
+private fun RestartSystemUiButton() {
+	val context = LocalContext.current
+	val c = HyperTheme.colors
+	var restarting by remember { mutableStateOf(false) }
+	Row(
+		modifier = Modifier
+			.clip(RoundedCornerShape(14.dp))
+			.background(c.accentSoft)
+			.clickable(enabled = !restarting) {
+				if (!restarting) {
+					restarting = true
+					restartSystemUi(context) { restarting = false }
+				}
+			}
+			.padding(horizontal = 10.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(
+			Icons.Default.Refresh,
+			contentDescription = null,
+			tint = c.accent,
+			modifier = Modifier.size(16.dp),
+		)
+		Spacer(Modifier.width(4.dp))
+		Text(
+			text = if (restarting) "重启中" else "重启系统界面",
+			color = c.accent,
+			fontSize = 12.sp,
+			fontWeight = FontWeight.SemiBold,
+			maxLines = 1,
+		)
+	}
+}
+
+private fun restartSystemUi(context: Context, onDone: () -> Unit) {
+	val appContext = context.applicationContext
+	val mainHandler = Handler(Looper.getMainLooper())
+	// SystemUI loads the module's guarded HostRestart receiver; killing its process makes the
+	// platform restart the persistent SystemUI service with fresh module code and resources.
+	try {
+		appContext.sendBroadcast(
+			Intent("io.github.imnotify.action.RESTART_HOST").setPackage("com.android.systemui"),
+		)
+	} catch (_: Throwable) {
+	}
+	Thread {
+		for (candidate in RESTART_SU_PATHS) {
+			if (!java.io.File(candidate).canExecute()) continue
+			try {
+				val process = ProcessBuilder(candidate, "-c",
+					"pkill -f com.android.systemui || am force-stop com.android.systemui")
+					.redirectErrorStream(true)
+					.start()
+				val deadline = System.nanoTime() + 1_500_000_000L
+				while (process.isAlive && System.nanoTime() < deadline) {
+					try {
+						Thread.sleep(50L)
+					} catch (interrupted: InterruptedException) {
+						Thread.currentThread().interrupt()
+						break
+					}
+				}
+				if (process.isAlive) process.destroy()
+				if (process.exitValue() == 0) break
+			} catch (_: Throwable) {
+			}
+		}
+		mainHandler.postDelayed({
+			try {
+				Toast.makeText(appContext, "正在重启系统界面", Toast.LENGTH_SHORT).show()
+			} catch (_: Throwable) {
+			}
+			onDone()
+		}, 1200L)
+	}.start()
+}
+
+private fun restartApp(context: Context, packageName: String, appName: String, onDone: () -> Unit) {
+	val appContext = context.applicationContext
+	val launchIntent = appContext.packageManager.getLaunchIntentForPackage(packageName)
+	if (launchIntent == null) {
+		Toast.makeText(appContext, "未安装 $appName", Toast.LENGTH_SHORT).show()
+		onDone()
+		return
+	}
+	try {
+		val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+		activityManager?.killBackgroundProcesses(packageName)
+	} catch (_: Throwable) {
+	}
+	val mainHandler = Handler(Looper.getMainLooper())
+	// Injected module code in the host process listens for this guarded restart request.
+	try {
+		appContext.sendBroadcast(
+			Intent("io.github.imnotify.action.RESTART_HOST").setPackage(packageName),
+		)
+	} catch (_: Throwable) {
+	}
+	Thread {
+		// Prefer a real force-stop (root shell) so the host process reloads the module fresh.
+		for (candidate in RESTART_SU_PATHS) {
+			if (!java.io.File(candidate).canExecute()) continue
+			try {
+				val process = ProcessBuilder(candidate, "-c", "am force-stop $packageName")
+					.redirectErrorStream(true)
+					.start()
+				val deadline = System.nanoTime() + 1_500_000_000L
+				while (process.isAlive && System.nanoTime() < deadline) {
+					try {
+						Thread.sleep(50L)
+					} catch (interrupted: InterruptedException) {
+						Thread.currentThread().interrupt()
+						break
+					}
+				}
+				if (process.isAlive) process.destroy()
+				if (process.exitValue() == 0) break
+			} catch (_: Throwable) {
+			}
+		}
+		mainHandler.postDelayed({
+			try {
+				launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+				appContext.startActivity(launchIntent)
+				Toast.makeText(appContext, "正在重启 $appName", Toast.LENGTH_SHORT).show()
+			} catch (_: Throwable) {
+				Toast.makeText(appContext, "无法启动 $appName，请手动打开", Toast.LENGTH_SHORT).show()
+			} finally {
+				onDone()
+			}
+		}, 1000L)
+	}.start()
+}
+
+private val RESTART_SU_PATHS = listOf(
+	"/data/adb/ksu/bin/su",
+	"/system/bin/su",
+	"/system/xbin/su",
+	"/sbin/su",
+)
+
+@Composable
 private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -> Unit) {
 	val context = LocalContext.current
 	val support = remember { com.oasisfeng.nevo.decorators.wechat.WeChatVersionSupport() }
@@ -350,7 +577,18 @@ private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialo
 		}
 	}
 
-	HyperPage("微信", "通知增强与扩展功能", state = listState) {
+	HyperPage(
+		title = "微信",
+		subtitle = "通知增强与扩展功能",
+		state = listState,
+		frozenHeader = true,
+		actions = {
+			Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				RestartAppButton("微信", "com.tencent.mm")
+				RestartSystemUiButton()
+			}
+		},
+	) {
 		item {
 			SupportCard(
 				appName = "微信",
@@ -436,20 +674,99 @@ private fun WeChatScreen(settings: SettingsRepository, onConfigure: (ConfigDialo
 	}
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QQScreen(settings: SettingsRepository) {
+private fun QQScreen(settings: SettingsRepository, onConfigure: (ConfigDialog) -> Unit) {
 	val context = LocalContext.current
 	val support = remember { QQVersionSupport() }
 	val build = remember { runCatching { BuildId.of(context, "com.tencent.mobileqq") }.getOrNull() }
 	val report = remember(build) { support.report(build) }
 	val c = HyperTheme.colors
-	HyperPage("QQ", "通用通知增强（实验构建）") {
-		item { SupportCard("QQ", report) }
+	val listState = rememberLazyListState()
+	val scope = rememberCoroutineScope()
+	val focusManager = LocalFocusManager.current
+	var searchQuery by remember { mutableStateOf("") }
+	var searchFocused by remember { mutableStateOf(false) }
+	var highlightKey by remember { mutableStateOf<String?>(null) }
+	var highlightTick by remember { mutableIntStateOf(0) }
+	val bringRequesters = remember {
+		QQ_SEARCH_ENTRIES.associate { it.key to BringIntoViewRequester() }
+	}
+	val rowBounds = remember { mutableMapOf<String, Rect>() }
+	val rowModifiers = remember(bringRequesters) {
+		bringRequesters.mapValues { (key, requester) ->
+			Modifier
+				.bringIntoViewRequester(requester)
+				.onGloballyPositioned { coordinates ->
+					rowBounds[key] = coordinates.boundsInRoot()
+				}
+		}
+	}
+	val density = LocalDensity.current
+	val rootView = LocalView.current
+
+	val jumpToEntry: (SearchEntry) -> Unit = { entry ->
+		searchQuery = ""
+		focusManager.clearFocus()
+		searchFocused = false
+		scope.launch {
+			highlightKey = null
+			listState.animateScrollToItem(entry.sectionIndex)
+			yield()
+			bringRequesters[entry.key]?.bringIntoView()
+			yield()
+			val bounds = rowBounds[entry.key]
+			if (bounds != null && rootView.height > 0) {
+				val safeTop = with(density) { 88.dp.toPx() }
+				val safeBottom = rootView.height - with(density) { 96.dp.toPx() }
+				val delta = when {
+					bounds.bottom > safeBottom -> bounds.bottom - safeBottom
+					bounds.top < safeTop -> bounds.top - safeTop
+					else -> 0f
+				}
+				if (delta != 0f) {
+					listState.animateScrollBy(delta)
+					yield()
+				}
+			}
+			highlightKey = entry.key
+			highlightTick += 1
+		}
+	}
+
+	HyperPage(
+		title = "QQ",
+		subtitle = "通知增强、直接回复、图片预览与界面精简",
+		state = listState,
+		frozenHeader = true,
+		actions = {
+			Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				RestartAppButton("QQ", "com.tencent.mobileqq")
+				RestartSystemUiButton()
+			}
+		},
+	) {
 		item {
-			HyperSection("通用通知增强") {
+			SupportCard(
+				appName = "QQ",
+				report = report,
+				visibleFeatures = QQ_VISIBLE_FEATURES,
+				footer = {
+					QQFeatureSearch(
+						query = searchQuery,
+						onQueryChange = { searchQuery = it },
+						focused = searchFocused,
+						onFocusChange = { searchFocused = it },
+						onJump = jumpToEntry,
+					)
+				},
+			)
+		}
+		item {
+			HyperSection("通知增强") {
 				HyperCard {
 					Text(
-						text = "第一阶段仅启用标准 Notification API 路径：保留 QQ 自带 RemoteInput、重建 MessagingStyle 会话；不安装任何 QQ 混淆类 Hook。",
+						text = "QQ 9.2.70 已启用通知增强、文字直接回复、通知图片预览/非原图压缩图；所有内部接口经版本画像和运行时签名校验，失败自动回退原通知。",
 						color = c.textSecondary,
 						fontSize = 12.sp,
 						lineHeight = 17.sp,
@@ -457,79 +774,75 @@ private fun QQScreen(settings: SettingsRepository) {
 					)
 					HyperDivider()
 					HyperToggleRow(
-						title = "启用 QQ 增强（实验性）",
-						subtitle = "默认关闭；启用后仅走通用通知管线，失败自动回退原通知",
+						title = "启用 QQ 增强",
+						subtitle = "默认关闭；关闭后跳过全部 QQ Hook 安装",
 						checked = settings.bool(ModuleSettings.KEY_QQ_ENABLED),
 						icon = Icons.Default.Notifications,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_ENABLED] ?: Modifier,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_ENABLED,
+						highlightTick = highlightTick,
 					) { settings.setBool(ModuleSettings.KEY_QQ_ENABLED, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "快速回复候选",
-						subtitle = "仅在 QQ 通知已有 RemoteInput 时追加短语",
-						checked = settings.bool(ModuleSettings.KEY_QQ_QUICK_REPLY),
-						icon = Icons.AutoMirrored.Filled.Send,
-					) { settings.setBool(ModuleSettings.KEY_QQ_QUICK_REPLY, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "图片预览（占位）",
-						subtitle = "普通压缩图 Hook 点待真机/JADX 确认",
-						checked = settings.bool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW),
-						icon = Icons.Default.Star,
-					) { settings.setBool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "Markdown 渲染（预留）",
-						subtitle = "待 QQ 文本样式适配后启用",
-						checked = settings.bool(ModuleSettings.KEY_QQ_MARKDOWN),
-						icon = Icons.Default.Face,
-					) { settings.setBool(ModuleSettings.KEY_QQ_MARKDOWN, it) }
-					HyperDivider(ROW_ICON_DIVIDER_INSET)
-					HyperToggleRow(
-						title = "划除已读（预留）",
-						subtitle = "需要 QQ 原生已读接口确认后启用",
-						checked = settings.bool(ModuleSettings.KEY_QQ_SWIPE_READ),
-						icon = Icons.Default.CheckCircle,
-					) { settings.setBool(ModuleSettings.KEY_QQ_SWIPE_READ, it) }
 				}
 			}
 		}
 		item {
-			HyperSection("待确认 Hook 点（TODO）") {
-				HyperCard(contentPadding = PaddingValues(16.dp)) {
-					val todos = listOf(
-						"回复：QQ 是否原生带 RemoteInput；若否，需确认回复 Receiver/Service 与 result key",
-						"消息身份：server id、会话 ID、发送者字段来源",
-						"图片：缩略图/中图路径来源与普通压缩图下载接口（禁止原图）",
-						"扩展：已读、撤回、语音接口",
-						"版本注册表：按 versionName + versionCode 精确登记并做运行时签名校验",
+			HyperSection("图片预览") {
+				HyperCard {
+					HyperToggleRow(
+						title = "通知内显示图片",
+						subtitle = "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载",
+						checked = settings.bool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW),
+						icon = Icons.Default.Star,
+						modifier = rowModifiers[ModuleSettings.KEY_QQ_IMAGE_PREVIEW] ?: Modifier,
+						highlighted = highlightKey == ModuleSettings.KEY_QQ_IMAGE_PREVIEW,
+						highlightTick = highlightTick,
+					) { settings.setBool(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, it) }
+					HyperDivider(ROW_ICON_DIVIDER_INSET)
+					ImageWaitControl(
+						settings = settings,
+						highlighted = highlightKey == SEARCH_KEY_QQ_IMAGE_WAIT,
+						highlightTick = highlightTick,
+						qq = true,
+						modifier = rowModifiers[SEARCH_KEY_QQ_IMAGE_WAIT] ?: Modifier,
 					)
-					todos.forEach { todo ->
-						Row(Modifier.padding(vertical = 5.dp)) {
-							Box(
-								Modifier
-									.padding(top = 7.dp)
-									.size(6.dp)
-									.clip(CircleShape)
-									.background(c.accent),
-							)
-							Spacer(Modifier.width(10.dp))
-							Text(
-								text = todo,
-								color = c.textSecondary,
-								fontSize = 12.5.sp,
-								lineHeight = 18.sp,
-							)
-						}
-					}
 				}
 			}
+		}
+		item { ToggleSection("聊天与界面增强", QQ_ENHANCE_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item { ToggleSection("系统与登录增强", QQ_SYSTEM_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item { ToggleSection("高风险 · 消息操作", QQ_HIGH_RISK_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item { ToggleSection("崩溃与诊断", QQ_DIAG_TOGGLES, settings, onConfigure, highlightKey, highlightTick, rowModifiers) }
+		item {
+			Text(
+				text = "扩展功能仅对已适配的 QQ 版本生效；每个 Hook 独立捕获异常并自动回退原生行为。修改配置后需重启 QQ。",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				lineHeight = 17.sp,
+				modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+			)
 		}
 	}
 }
 
 @Composable
-private fun AboutScreen() {
+private fun AboutScreen(onOverlayVisible: (Boolean) -> Unit = {}) {
 	val c = HyperTheme.colors
+	val context = LocalContext.current
+	val scope = rememberCoroutineScope()
+	val mainHandler = remember { Handler(Looper.getMainLooper()) }
+	val currentVersion = io.github.imnotify.app.BuildConfig.VERSION_NAME
+	var checking by remember { mutableStateOf(false) }
+	var updateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+	var downloading by remember { mutableStateOf(false) }
+	var downloadProgress by remember { mutableIntStateOf(-1) }
+	var downloadError by remember { mutableStateOf<String?>(null) }
+
+	LaunchedEffect(updateRelease != null) { onOverlayVisible(updateRelease != null) }
+	DisposableEffect(Unit) { onDispose { onOverlayVisible(false) } }
+	BackHandler(enabled = updateRelease != null) {
+		if (!downloading) updateRelease = null
+	}
+
 	HyperPage("关于", "版本信息与开源声明") {
 		item {
 			HyperCard(contentPadding = PaddingValues(16.dp)) {
@@ -541,9 +854,9 @@ private fun AboutScreen() {
 					)
 					Spacer(Modifier.width(14.dp))
 					Column(Modifier.weight(1f)) {
-						Text("IM 通知增强", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+						Text("WQ", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
 						Spacer(Modifier.height(2.dp))
-						Text("版本 0.1.0（第一阶段重构）", color = c.textSecondary, fontSize = 12.sp)
+						Text("版本 $currentVersion", color = c.textSecondary, fontSize = 12.sp)
 					}
 				}
 				Spacer(Modifier.height(12.dp))
@@ -553,6 +866,126 @@ private fun AboutScreen() {
 					fontSize = 13.sp,
 					lineHeight = 19.sp,
 				)
+			}
+		}
+		item {
+			HyperCard {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clickable(enabled = !checking) {
+							if (!checking) {
+								checking = true
+								scope.launch {
+									val result = runCatching {
+										withContext(Dispatchers.IO) { UpdateChecker.fetchLatest() }
+									}
+									checking = false
+									result.onSuccess { release ->
+										downloadProgress = -1
+										downloadError = null
+										downloading = false
+										updateRelease = release
+									}.onFailure {
+										Toast.makeText(context, "检查更新失败，请检查网络后重试", Toast.LENGTH_SHORT).show()
+									}
+								}
+							}
+						}
+						.padding(horizontal = 16.dp, vertical = 13.dp),
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Box(
+						modifier = Modifier
+							.size(38.dp)
+							.clip(RoundedCornerShape(12.dp))
+							.background(c.accentSoft),
+						contentAlignment = Alignment.Center,
+					) {
+						Icon(
+							Icons.Default.Refresh,
+							contentDescription = "检查更新",
+							tint = c.accent,
+							modifier = Modifier.size(22.dp),
+						)
+					}
+					Spacer(Modifier.width(12.dp))
+					Column(Modifier.weight(1f)) {
+						Text(
+							text = if (checking) "正在检查更新…" else "检查更新",
+							color = c.textPrimary,
+							fontSize = 15.sp,
+							fontWeight = FontWeight.Medium,
+							lineHeight = 20.sp,
+						)
+						Spacer(Modifier.height(2.dp))
+						Text(
+							text = "从 GitHub Release 检查最新版本并下载 APK 安装包",
+							color = c.textSecondary,
+							fontSize = 12.sp,
+							lineHeight = 16.sp,
+						)
+					}
+					Spacer(Modifier.width(4.dp))
+					Icon(
+						Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						contentDescription = null,
+						tint = c.textSecondary.copy(alpha = 0.65f),
+						modifier = Modifier.size(20.dp),
+					)
+				}
+			}
+		}
+		item {
+			HyperCard {
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clickable { openProjectPage(context) }
+						.padding(horizontal = 16.dp, vertical = 13.dp),
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Box(
+						modifier = Modifier
+							.size(38.dp)
+							.clip(RoundedCornerShape(12.dp))
+							.background(c.accentSoft),
+						contentAlignment = Alignment.Center,
+					) {
+						Icon(
+							painter = painterResource(R.drawable.ic_github),
+							contentDescription = "GitHub",
+							tint = c.accent,
+							modifier = Modifier.size(22.dp),
+						)
+					}
+					Spacer(Modifier.width(12.dp))
+					Column(Modifier.weight(1f)) {
+						Text(
+							text = "GitHub",
+							color = c.textPrimary,
+							fontSize = 15.sp,
+							fontWeight = FontWeight.Medium,
+							lineHeight = 20.sp,
+						)
+						Spacer(Modifier.height(2.dp))
+						Text(
+							text = "github.com/zzw0001/weiqq",
+							color = c.textSecondary,
+							fontSize = 12.sp,
+							lineHeight = 16.sp,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis,
+						)
+					}
+					Spacer(Modifier.width(4.dp))
+					Icon(
+						Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						contentDescription = null,
+						tint = c.textSecondary.copy(alpha = 0.65f),
+						modifier = Modifier.size(20.dp),
+					)
+				}
 			}
 		}
 		item {
@@ -570,6 +1003,178 @@ private fun AboutScreen() {
 			}
 		}
 	}
+
+	val release = updateRelease
+	if (release != null) {
+		val newer = UpdateChecker.isNewer(release.version, currentVersion)
+		HyperDialog(
+			title = if (newer) "发现新版本 ${release.tag}" else "已是最新版本",
+			onDismiss = { if (!downloading) updateRelease = null },
+			content = {
+				Text(
+					text = "当前版本 $currentVersion · 最新版本 ${release.version}",
+					color = c.textSecondary,
+					fontSize = 12.sp,
+					lineHeight = 17.sp,
+				)
+				if (release.apkSize > 0L) {
+					Spacer(Modifier.height(4.dp))
+					Text(
+						text = "安装包：${release.apkName}（${formatFileSize(release.apkSize)}）",
+						color = c.textSecondary,
+						fontSize = 12.sp,
+						lineHeight = 17.sp,
+					)
+				}
+				if (newer && release.notes.isNotBlank()) {
+					Spacer(Modifier.height(10.dp))
+					Column(
+						modifier = Modifier
+							.fillMaxWidth()
+							.heightIn(max = 200.dp)
+							.verticalScroll(rememberScrollState()),
+					) {
+						Text(
+							text = release.notes.trim(),
+							color = c.textPrimary,
+							fontSize = 13.sp,
+							lineHeight = 19.sp,
+						)
+					}
+				}
+				if (downloading) {
+					Spacer(Modifier.height(12.dp))
+					Text(
+						text = if (downloadProgress >= 0) "正在下载更新包 $downloadProgress%" else "正在下载更新包…",
+						color = c.accent,
+						fontSize = 12.sp,
+						fontWeight = FontWeight.Medium,
+					)
+					Spacer(Modifier.height(6.dp))
+					Box(
+						modifier = Modifier
+							.fillMaxWidth()
+							.height(6.dp)
+							.clip(RoundedCornerShape(999.dp))
+							.background(c.stroke),
+					) {
+						val fraction = if (downloadProgress > 0) (downloadProgress / 100f).coerceIn(0f, 1f) else 0.05f
+						Box(
+							modifier = Modifier
+								.fillMaxWidth(fraction)
+								.fillMaxHeight()
+								.background(c.accent),
+						)
+					}
+				}
+				if (!downloadError.isNullOrBlank()) {
+					Spacer(Modifier.height(8.dp))
+					Text(
+						text = downloadError ?: "",
+						color = Color(0xFFD32F2F),
+						fontSize = 12.sp,
+						lineHeight = 17.sp,
+					)
+				}
+			},
+			actions = {
+				if (!downloading) {
+					HyperSecondaryButton("关闭", { updateRelease = null }, Modifier.weight(1f))
+				}
+				if (release.apkUrl.isNotBlank()) {
+					HyperPrimaryButton(
+						text = if (downloading) "下载中 ${downloadProgress.coerceAtLeast(0)}%" else if (newer) "下载并安装" else "重新下载最新版",
+						onClick = {
+							if (!downloading) {
+								downloading = true
+								downloadProgress = -1
+								downloadError = null
+								val targetUrl = release.apkUrl
+								scope.launch {
+									val result = runCatching {
+										withContext(Dispatchers.IO) {
+											val base = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+											val dir = File(base, "updates")
+											if (!dir.exists()) dir.mkdirs()
+											val file = File(dir, UpdateChecker.safeApkName(release))
+											if (!file.isFile || file.length() <= 0L
+												|| (release.apkSize > 0L && file.length() != release.apkSize)) {
+												UpdateChecker.downloadApk(targetUrl, file, release.apkSize) { percent ->
+													mainHandler.post { downloadProgress = percent }
+												}
+											}
+											file
+										}
+									}
+									downloading = false
+									result.onSuccess { file ->
+										val error = installUpdatePackage(context, file)
+										if (error != null) {
+											downloadError = error
+										} else {
+											downloadError = null
+											updateRelease = null
+											Toast.makeText(context, "正在打开系统安装界面", Toast.LENGTH_SHORT).show()
+										}
+									}.onFailure {
+										downloadProgress = -1
+										downloadError = "下载失败，请检查网络后重试"
+									}
+								}
+							}
+						},
+						modifier = Modifier.weight(1.2f),
+					)
+				}
+			},
+		)
+	}
+}
+
+private fun installUpdatePackage(context: Context, file: File): String? {
+	return try {
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+			&& !context.packageManager.canRequestPackageInstalls()) {
+			try {
+				context.startActivity(
+					Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+						android.net.Uri.parse("package:${context.packageName}"))
+						.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+				)
+			} catch (_: Throwable) {
+			}
+			"请允许本应用安装未知应用，返回后再次点击安装"
+		} else {
+			val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+			val intent = Intent(Intent.ACTION_VIEW)
+				.setDataAndType(uri, "application/vnd.android.package-archive")
+				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+			context.startActivity(intent)
+			null
+		}
+	} catch (_: Throwable) {
+		"无法打开安装界面，请手动安装已下载的文件"
+	}
+}
+
+private fun formatFileSize(bytes: Long): String {
+	return when {
+		bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+		bytes >= 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+		else -> "$bytes B"
+	}
+}
+
+private const val PROJECT_GITHUB_URL = "https://github.com/zzw0001/weiqq"
+
+private fun openProjectPage(context: Context) {
+	try {
+		val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PROJECT_GITHUB_URL))
+			.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+		context.startActivity(intent)
+	} catch (_: Throwable) {
+		Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+	}
 }
 
 @Composable
@@ -577,13 +1182,15 @@ private fun ImageWaitControl(
 	settings: SettingsRepository,
 	highlighted: Boolean = false,
 	highlightTick: Int = 0,
+	qq: Boolean = false,
+	modifier: Modifier = Modifier,
 ) {
 	val c = HyperTheme.colors
-	val current = settings.imageWaitMillis()
+	val current = if (qq) settings.qqImageWaitMillis() else settings.imageWaitMillis()
 	var slider by remember(current) { mutableFloatStateOf(current / 100f) }
 	val flash = rememberFlashAlpha(highlighted, highlightTick)
 	Column(
-		Modifier
+		modifier = modifier
 			.fillMaxWidth()
 			.background(c.accent.copy(alpha = 0.20f * flash))
 			.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
@@ -602,7 +1209,10 @@ private fun ImageWaitControl(
 		Slider(
 			value = slider,
 			onValueChange = { slider = it },
-			onValueChangeFinished = { settings.setImageWaitMillis((slider * 100).roundToInt()) },
+			onValueChangeFinished = {
+				val value = (slider * 100).roundToInt()
+				if (qq) settings.setQqImageWaitMillis(value) else settings.setImageWaitMillis(value)
+			},
 			valueRange = (ImagePolicy.MIN_WAIT_MS / 100f)..(ImagePolicy.MAX_WAIT_MS / 100f),
 			colors = SliderDefaults.colors(
 				thumbColor = c.accent,
@@ -628,6 +1238,13 @@ private val WECHAT_VISIBLE_FEATURES = setOf(
 	Feature.NORMAL_IMAGE_FETCH,
 	Feature.EMOJI_PRESERVE,
 	Feature.VOICE_TRANSCRIPTION,
+)
+
+private val QQ_VISIBLE_FEATURES = setOf(
+	Feature.NOTIFICATION_ENHANCEMENT,
+	Feature.DIRECT_REPLY,
+	Feature.IMAGE_PREVIEW,
+	Feature.NORMAL_IMAGE_FETCH,
 )
 
 private val WECHAT_CHAT_TOGGLES = listOf(
@@ -663,6 +1280,42 @@ private val SLIM_ME_OPTIONS = listOf(
 	FeatureToggle(ModuleSettings.KEY_WX_SLIM_ME_FINDER, "隐藏「作品」", "也叫视频号、视频号和公众号", Icons.Default.PlayArrow),
 	FeatureToggle(ModuleSettings.KEY_WX_SLIM_ME_CARDS, "隐藏「小店与卡包」", "也叫订单与卡包、卡包", Icons.Default.ShoppingCart),
 	FeatureToggle(ModuleSettings.KEY_WX_SLIM_ME_EMOJI, "隐藏「表情」", "隐藏「我」页面中的表情入口", Icons.Default.Face),
+)
+
+private val QQ_ENHANCE_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW, "屏蔽 QQ 秀", "隐藏消息界面标题栏的超级 QQ 秀图标", Icons.Default.Favorite),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION, "屏蔽游戏动画", "屏蔽特定文本消息触发的游戏相关弹出动画（AIO 彩蛋）", Icons.Default.PlayArrow),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER, "禁用聊天右侧抽屉", "屏蔽聊天界面右滑拉起的右侧抽屉，不钳制全局触摸事件", Icons.Default.Lock),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR, "精简侧边栏", "隐藏左侧边栏中不需要的入口", Icons.Default.Person, dialog = ConfigDialog.QQ_SLIM_SIDEBAR),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL, "自动勾选原图", "聊天相册半屏面板与全屏相册自动勾选「原图」", Icons.Default.CheckCircle),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT, "下载重定向", "将接收的 QQ 文件重定向保存到指定目录", Icons.Default.Share, dialog = ConfigDialog.QQ_DOWNLOAD_REDIRECT),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT, "聊天语音自动转文本", "聊天界面收到语音消息时自动触发原生转写（仅聊天内）", Icons.Default.Phone),
+)
+
+private val QQ_SYSTEM_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE, "屏蔽热更新", "阻止 QQ 拉取/应用 RFix 热补丁，并清除已暂存的补丁配置", Icons.Default.Refresh),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT, "跳过扫码等待", "扫码登录确认时跳过倒计时等待", Icons.Default.CheckCircle),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK, "解除扫码限制", "移除相册扫码登录的风险检查限制", Icons.Default.Lock, highRisk = true),
+)
+
+private val QQ_HIGH_RISK_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL, "消息多选撤回", "多选消息后一键撤回所选消息；可能受账号权限或服务端限制", Icons.Default.Lock, highRisk = true),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE, "消息防撤回", "拦截对方的撤回推送，保留本地原消息并标注“阻止撤回”", Icons.Default.Warning, highRisk = true),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC, "闪照破解", "将收到的闪照按普通图片显示并标注“闪照”", Icons.Default.Favorite, highRisk = true),
+)
+
+private val QQ_DIAG_TOGGLES = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT, "屏蔽 QQ 崩溃日志上报", "拦截 QQCrashReportManager 的崩溃上报入口，避免日志携带模块信息", Icons.Default.Warning),
+)
+
+private val QQ_SLIM_SIDEBAR_OPTIONS = listOf(
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_ALBUM, "隐藏「相册」", "隐藏侧边栏中的相册入口", Icons.Default.Star),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_FAVORITE, "隐藏「收藏」", "隐藏侧边栏中的收藏入口", Icons.Default.Favorite),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_DOCUMENT, "隐藏「文件」", "隐藏侧边栏中的文件入口", Icons.Default.Email),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_WALLET, "隐藏「钱包」", "隐藏侧边栏中的钱包入口", Icons.Default.ShoppingCart),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_VIP_IDENTITY, "隐藏「会员中心」", "隐藏侧边栏中的会员中心入口", Icons.Default.Star),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_DECORATION, "隐藏「个性装扮」", "隐藏侧边栏中的个性装扮入口", Icons.Default.Face),
+	FeatureToggle(ModuleSettings.KEY_QQ_ENHANCE_SLIM_VIP_CARD, "隐藏「免流量」", "隐藏侧边栏中的免流量卡片及其分隔线", Icons.Default.Settings),
 )
 
 @Composable
@@ -798,6 +1451,41 @@ private fun DownloadRedirectDialog(settings: SettingsRepository, onDismiss: () -
 }
 
 @Composable
+private fun QQDownloadRedirectDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
+	val c = HyperTheme.colors
+	var path by remember {
+		mutableStateOf(settings.string(ModuleSettings.KEY_QQ_DOWNLOAD_REDIRECT_DIR, ""))
+	}
+	HyperDialog(
+		title = "QQ 文件下载重定向",
+		onDismiss = onDismiss,
+		content = {
+			HyperTextField(
+				value = path,
+				onValueChange = { path = it },
+				label = "保存目录",
+				placeholder = "/storage/emulated/0/Download/QQ",
+			)
+			Spacer(Modifier.height(10.dp))
+			Text(
+				"留空使用默认目录 /storage/emulated/0/Download/QQ；仅对新下载的聊天文件生效。目录不可写时自动回退默认路径，修改后需重启 QQ。",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				lineHeight = 17.sp,
+			)
+		},
+		actions = {
+			HyperSecondaryButton("恢复默认", { path = "" }, Modifier.weight(1f))
+			HyperSecondaryButton("取消", onDismiss, Modifier.weight(1f))
+			HyperPrimaryButton("保存", {
+				settings.setString(ModuleSettings.KEY_QQ_DOWNLOAD_REDIRECT_DIR, path.trim())
+				onDismiss()
+			}, Modifier.weight(1.15f))
+		},
+	)
+}
+
+@Composable
 private fun SlimMeConfigDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
 	val c = HyperTheme.colors
 	var flags by remember {
@@ -837,6 +1525,133 @@ private fun SlimMeConfigDialog(settings: SettingsRepository, onDismiss: () -> Un
 }
 
 @Composable
+private fun QQSlimSidebarConfigDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
+	val c = HyperTheme.colors
+	var flags by remember {
+		mutableStateOf(QQ_SLIM_SIDEBAR_OPTIONS.associate { it.key to settings.bool(it.key) })
+	}
+	HyperDialog(
+		title = "精简 QQ 侧边栏",
+		onDismiss = onDismiss,
+		content = {
+			Text(
+				"隐藏 QQ 左侧边栏中不需要的入口",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				modifier = Modifier.padding(bottom = 6.dp),
+			)
+			QQ_SLIM_SIDEBAR_OPTIONS.forEachIndexed { index, toggle ->
+				if (index > 0) HyperDivider(50.dp)
+				val checked = flags[toggle.key] ?: false
+				HyperToggleRow(
+					title = toggle.title,
+					subtitle = toggle.subtitle,
+					checked = checked,
+					icon = toggle.icon,
+					rowPadding = PaddingValues(vertical = 10.dp),
+					onCheckedChange = { flags = flags + (toggle.key to it) },
+				)
+			}
+		},
+		actions = {
+			HyperSecondaryButton("取消", onDismiss, Modifier.weight(1f))
+			HyperPrimaryButton("保存", {
+				QQ_SLIM_SIDEBAR_OPTIONS.forEach { settings.setBool(it.key, flags[it.key] ?: false) }
+				onDismiss()
+			}, Modifier.weight(1.2f))
+		},
+	)
+}
+
+@Composable
+private fun HookFailuresDialog(settings: SettingsRepository, onDismiss: () -> Unit) {
+	val c = HyperTheme.colors
+	var refreshTick by remember { mutableIntStateOf(0) }
+	val records = remember(refreshTick) { settings.bridge.hookFailures() }
+	HyperDialog(
+		title = "Hook 异常记录",
+		onDismiss = onDismiss,
+		content = {
+			Text(
+				"仅记录 Hook 标识、异常类型与栈顶位置，不包含消息正文、文件路径或转写原文；仅保存在本机，最多保留 30 条。",
+				color = c.textSecondary,
+				fontSize = 12.sp,
+				lineHeight = 17.sp,
+			)
+			Spacer(Modifier.height(10.dp))
+			Column(
+				Modifier
+					.fillMaxWidth()
+					.heightIn(max = 280.dp)
+					.verticalScroll(rememberScrollState()),
+			) {
+				if (records.isEmpty()) {
+					Text(
+						"暂无 Hook 异常记录",
+						color = c.textSecondary,
+						fontSize = 13.sp,
+						modifier = Modifier.padding(vertical = 8.dp),
+					)
+				} else {
+					records.asReversed().forEachIndexed { index, failure ->
+						if (index > 0) HyperDivider()
+						Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+							Row(
+								modifier = Modifier.fillMaxWidth(),
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								Text(
+									text = "${failure.pluginId} · ${failure.hook}",
+									color = c.textPrimary,
+									fontSize = 13.sp,
+									fontWeight = FontWeight.Medium,
+									maxLines = 2,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.weight(1f),
+								)
+								Spacer(Modifier.width(6.dp))
+								HyperPill(text = "×${failure.count}", tone = c.warning)
+							}
+							Spacer(Modifier.height(3.dp))
+							Text(
+								"${failure.errorType.substringAfterLast('.')} · ${formatHookFailureTime(failure.timestampMillis)}",
+								color = c.textSecondary,
+								fontSize = 11.5.sp,
+							)
+							Spacer(Modifier.height(2.dp))
+							Text(
+								failure.frame,
+								color = c.textSecondary.copy(alpha = 0.85f),
+								fontSize = 10.5.sp,
+								lineHeight = 14.sp,
+								maxLines = 2,
+								overflow = TextOverflow.Ellipsis,
+							)
+						}
+					}
+				}
+			}
+		},
+		actions = {
+			HyperSecondaryButton("刷新", { refreshTick++ }, Modifier.weight(1f))
+			HyperSecondaryButton("清空", {
+				settings.bridge.clearHookFailures()
+				refreshTick++
+			}, Modifier.weight(1f))
+			HyperPrimaryButton("关闭", onDismiss, Modifier.weight(1f))
+		},
+	)
+}
+
+private fun formatHookFailureTime(timestampMillis: Long): String {
+	return try {
+		SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestampMillis))
+	} catch (_: Throwable) {
+		"-"
+	}
+}
+
+@Composable
 private fun ToggleSection(
 	title: String,
 	toggles: List<FeatureToggle>,
@@ -844,6 +1659,7 @@ private fun ToggleSection(
 	onConfigure: (ConfigDialog) -> Unit,
 	highlightKey: String? = null,
 	highlightTick: Int = 0,
+	rowModifiers: Map<String, Modifier> = emptyMap(),
 ) {
 	HyperSection(title) {
 		HyperCard {
@@ -857,6 +1673,7 @@ private fun ToggleSection(
 					highRisk = toggle.highRisk,
 					actionLabel = if (toggle.dialog != null) "配置" else null,
 					onAction = toggle.dialog?.let { dialog -> { onConfigure(dialog) } },
+					modifier = rowModifiers[toggle.key] ?: Modifier,
 					highlighted = highlightKey == toggle.key,
 					highlightTick = highlightTick,
 				) {
@@ -867,9 +1684,10 @@ private fun ToggleSection(
 	}
 }
 
-// ----- WeChat feature search (fuzzy match + suggestion jump) -----
+// ----- WeChat / QQ feature search (fuzzy match + suggestion jump) -----
 
 private const val SEARCH_KEY_IMAGE_WAIT = "wechat_image_wait"
+private const val SEARCH_KEY_QQ_IMAGE_WAIT = "qq_image_wait"
 
 private data class SearchEntry(
 	val key: String,
@@ -902,23 +1720,40 @@ private fun keywordsFor(key: String): String = when (key) {
 	ModuleSettings.KEY_WX_DISABLE_HOT_UPDATE -> "热更新 禁用 补丁 更新 regengxin tinker"
 	ModuleSettings.KEY_WX_BLOCK_AUTO_BRIGHTNESS -> "亮度 自动 调亮 屏幕 阻止 liangdu pingmu"
 	SEARCH_KEY_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
+	ModuleSettings.KEY_QQ_ENABLED -> "qq 增强 总开关 启用 qq enable"
+	ModuleSettings.KEY_QQ_IMAGE_PREVIEW -> "qq 图片 预览 通知 压缩图 缩略图 tupian yulan image preview"
+	ModuleSettings.KEY_QQ_ENHANCE_HIDE_QQ_SHOW -> "qq秀 屏蔽 隐藏 标题栏 qq show"
+	ModuleSettings.KEY_QQ_ENHANCE_BLOCK_AI_EGG_ANIMATION -> "游戏 动画 屏蔽 彩蛋 文本 youxi donghua"
+	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_RIGHT_DRAWER -> "右侧 抽屉 禁用 右滑 youce chouti"
+	ModuleSettings.KEY_QQ_ENHANCE_SLIM_SIDEBAR -> "侧边栏 精简 隐藏 cebianlan jingjian"
+	ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL -> "原图 高清 自动 勾选 相册 yuantu original"
+	ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT -> "下载 重定向 文件 目录 路径 xiazai wenjian"
+	ModuleSettings.KEY_QQ_ENHANCE_CHAT_VOICE_TO_TEXT -> "语音 转文字 聊天 自动 转写 yuyin zhuanwenzi voice to text"
+	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_HOT_UPDATE -> "热更新 屏蔽 补丁 禁用 regengxin"
+	ModuleSettings.KEY_QQ_ENHANCE_SKIP_QR_LOGIN_WAIT -> "扫码 登录 跳过 等待 倒计时 saoma denglu"
+	ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK -> "扫码 登录 解除 限制 风险 saoma xianzhi"
+	ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL -> "多选 撤回 消息 duoxuan chehui recall"
+	ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE -> "防撤回 撤回 消息 阻止 fangchehui chehui revoke recall"
+	ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC -> "闪照 破解 图片 shanzhao tupian"
+	ModuleSettings.KEY_QQ_ENHANCE_DISABLE_CRASH_REPORT -> "崩溃 日志 上报 屏蔽 拦截 bengkui crash"
+	SEARCH_KEY_QQ_IMAGE_WAIT -> "压缩图 超时 等待 图片 时间 yasuo tu timeout"
 	else -> ""
 }
 
 private val WECHAT_SEARCH_ENTRIES: List<SearchEntry> = listOf(
-	SearchEntry(ModuleSettings.KEY_ENABLED, "启用微信增强", "关闭后跳过全部微信 Hook 安装", "通知增强", 2, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_ENABLED)),
-	SearchEntry(ModuleSettings.KEY_VOICE_TRANSCRIBE, "语音转文字", "自动转写语音消息并写入通知（版本画像门禁）", "通知增强", 2, Icons.Default.Phone, keywordsFor(ModuleSettings.KEY_VOICE_TRANSCRIBE)),
-	SearchEntry(ModuleSettings.KEY_PRESERVE_EMOJI, "保留 Unicode Emoji", "阻止微信将 Emoji 转为 [表情] 文本", "通知增强", 2, Icons.Default.Face, keywordsFor(ModuleSettings.KEY_PRESERVE_EMOJI)),
-	SearchEntry(ModuleSettings.KEY_IMAGE_PREVIEW, "通知内显示图片", "收到图片消息时在通知中展示预览，并自动拉取普通压缩图", "图片预览", 3, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_IMAGE_PREVIEW)),
-	SearchEntry(SEARCH_KEY_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 3, Icons.Default.Settings, keywordsFor(SEARCH_KEY_IMAGE_WAIT)),
+	SearchEntry(ModuleSettings.KEY_ENABLED, "启用微信增强", "关闭后跳过全部微信 Hook 安装", "通知增强", 1, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_ENABLED)),
+	SearchEntry(ModuleSettings.KEY_VOICE_TRANSCRIBE, "语音转文字", "自动转写语音消息并写入通知（版本画像门禁）", "通知增强", 1, Icons.Default.Phone, keywordsFor(ModuleSettings.KEY_VOICE_TRANSCRIBE)),
+	SearchEntry(ModuleSettings.KEY_PRESERVE_EMOJI, "保留 Unicode Emoji", "阻止微信将 Emoji 转为 [表情] 文本", "通知增强", 1, Icons.Default.Face, keywordsFor(ModuleSettings.KEY_PRESERVE_EMOJI)),
+	SearchEntry(ModuleSettings.KEY_IMAGE_PREVIEW, "通知内显示图片", "收到图片消息时在通知中展示预览，并自动拉取普通压缩图", "图片预览", 2, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_IMAGE_PREVIEW)),
+	SearchEntry(SEARCH_KEY_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 2, Icons.Default.Settings, keywordsFor(SEARCH_KEY_IMAGE_WAIT)),
 ) + WECHAT_CHAT_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "聊天增强", 4, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "聊天增强", 3, it.icon, keywordsFor(it.key))
 } + WECHAT_MOMENTS_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "朋友圈与公众号", 5, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "朋友圈与公众号", 4, it.icon, keywordsFor(it.key))
 } + WECHAT_AD_UI_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "广告与界面", 6, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "广告与界面", 5, it.icon, keywordsFor(it.key))
 } + WECHAT_SYSTEM_TOGGLES.map {
-	SearchEntry(it.key, it.title, it.subtitle, "系统与安全", 7, it.icon, keywordsFor(it.key))
+	SearchEntry(it.key, it.title, it.subtitle, "系统与安全", 6, it.icon, keywordsFor(it.key))
 }
 
 private val WECHAT_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
@@ -927,6 +1762,27 @@ private val WECHAT_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
 	ModuleSettings.KEY_WX_BLOCK_SPLASH_ADS,
 	ModuleSettings.KEY_WX_DOWNLOAD_REDIRECT,
 ).mapNotNull { key -> WECHAT_SEARCH_ENTRIES.firstOrNull { it.key == key } }
+
+private val QQ_SEARCH_ENTRIES: List<SearchEntry> = listOf(
+	SearchEntry(ModuleSettings.KEY_QQ_ENABLED, "启用 QQ 增强", "关闭后跳过全部 QQ Hook 安装", "通知增强", 1, Icons.Default.Notifications, keywordsFor(ModuleSettings.KEY_QQ_ENABLED)),
+	SearchEntry(ModuleSettings.KEY_QQ_IMAGE_PREVIEW, "通知内显示图片", "自动拉取普通压缩图/缩略图，绝不请求原图；锁屏时不自动下载", "图片预览", 2, Icons.Default.Star, keywordsFor(ModuleSettings.KEY_QQ_IMAGE_PREVIEW)),
+	SearchEntry(SEARCH_KEY_QQ_IMAGE_WAIT, "等待普通压缩图超时", "默认 1500ms，范围 100–30000ms", "图片预览", 2, Icons.Default.Settings, keywordsFor(SEARCH_KEY_QQ_IMAGE_WAIT)),
+) + QQ_ENHANCE_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "聊天与界面增强", 3, it.icon, keywordsFor(it.key))
+} + QQ_SYSTEM_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "系统与登录增强", 4, it.icon, keywordsFor(it.key))
+} + QQ_HIGH_RISK_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "高风险 · 消息操作", 5, it.icon, keywordsFor(it.key))
+} + QQ_DIAG_TOGGLES.map {
+	SearchEntry(it.key, it.title, it.subtitle, "崩溃与诊断", 6, it.icon, keywordsFor(it.key))
+}
+
+private val QQ_QUICK_SUGGESTIONS: List<SearchEntry> = listOf(
+	ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE,
+	ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC,
+	ModuleSettings.KEY_QQ_ENHANCE_AUTO_ORIGINAL,
+	ModuleSettings.KEY_QQ_ENHANCE_DOWNLOAD_REDIRECT,
+).mapNotNull { key -> QQ_SEARCH_ENTRIES.firstOrNull { it.key == key } }
 
 private fun isSubsequence(needle: String, haystack: String): Boolean {
 	if (needle.isEmpty()) return true
@@ -962,36 +1818,40 @@ private fun fuzzyScore(query: String, entry: SearchEntry): Int {
 	return total
 }
 
-private fun searchWeChatEntries(query: String): List<SearchEntry> {
+private fun searchEntries(entries: List<SearchEntry>, query: String): List<SearchEntry> {
 	if (query.isBlank()) return emptyList()
-	return WECHAT_SEARCH_ENTRIES
+	return entries
 		.mapNotNull { entry -> fuzzyScore(query, entry).takeIf { it > 0 }?.let { entry to it } }
 		.sortedByDescending { it.second }
 		.map { it.first }
 }
 
 @Composable
-private fun WeChatFeatureSearch(
+private fun FeatureSearch(
 	query: String,
 	onQueryChange: (String) -> Unit,
 	focused: Boolean,
 	onFocusChange: (Boolean) -> Unit,
 	onJump: (SearchEntry) -> Unit,
+	placeholder: String,
+	entries: List<SearchEntry>,
+	suggestions: List<SearchEntry>,
+	emptyHint: String,
 ) {
 	val c = HyperTheme.colors
 	Column(Modifier.fillMaxWidth()) {
 		HyperSearchField(
 			value = query,
 			onValueChange = onQueryChange,
-			placeholder = "搜索功能，如：防撤回、原图、开屏",
+			placeholder = placeholder,
 			onFocusChanged = onFocusChange,
 		)
 		if (query.isNotBlank()) {
-			val results = remember(query) { searchWeChatEntries(query) }
+			val results = remember(query) { searchEntries(entries, query) }
 			Spacer(Modifier.height(6.dp))
 			if (results.isEmpty()) {
 				Text(
-					text = "未找到相关功能，试试「撤回」「图片」「广告」等关键词",
+					text = emptyHint,
 					color = c.textSecondary,
 					fontSize = 12.sp,
 					modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
@@ -1011,12 +1871,54 @@ private fun WeChatFeatureSearch(
 				fontWeight = FontWeight.Medium,
 				modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
 			)
-			WECHAT_QUICK_SUGGESTIONS.forEachIndexed { index, entry ->
+			suggestions.forEachIndexed { index, entry ->
 				if (index > 0) HyperDivider(startInset = 44.dp)
 				SearchSuggestionRow(entry) { onJump(entry) }
 			}
 		}
 	}
+}
+
+@Composable
+private fun WeChatFeatureSearch(
+	query: String,
+	onQueryChange: (String) -> Unit,
+	focused: Boolean,
+	onFocusChange: (Boolean) -> Unit,
+	onJump: (SearchEntry) -> Unit,
+) {
+	FeatureSearch(
+		query = query,
+		onQueryChange = onQueryChange,
+		focused = focused,
+		onFocusChange = onFocusChange,
+		onJump = onJump,
+		placeholder = "搜索功能，如：防撤回、原图、开屏",
+		entries = WECHAT_SEARCH_ENTRIES,
+		suggestions = WECHAT_QUICK_SUGGESTIONS,
+		emptyHint = "未找到相关功能，试试「撤回」「图片」「广告」等关键词",
+	)
+}
+
+@Composable
+private fun QQFeatureSearch(
+	query: String,
+	onQueryChange: (String) -> Unit,
+	focused: Boolean,
+	onFocusChange: (Boolean) -> Unit,
+	onJump: (SearchEntry) -> Unit,
+) {
+	FeatureSearch(
+		query = query,
+		onQueryChange = onQueryChange,
+		focused = focused,
+		onFocusChange = onFocusChange,
+		onJump = onJump,
+		placeholder = "搜索功能，如：防撤回、闪照、原图",
+		entries = QQ_SEARCH_ENTRIES,
+		suggestions = QQ_QUICK_SUGGESTIONS,
+		emptyHint = "未找到相关功能，试试「撤回」「闪照」「原图」等关键词",
+	)
 }
 
 @Composable

@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import io.github.imnotify.core.adapter.AdapterContext;
+import io.github.imnotify.core.bridge.HostRestart;
 import io.github.imnotify.core.config.ModuleSettings;
 import io.github.imnotify.core.notify.EnhancementRequest;
 import io.github.imnotify.core.notify.EnhancementResult;
@@ -33,6 +34,7 @@ public final class WeChatHookInstaller {
 	private static final String TAG = "MainHook";
 	private static boolean sInstalled;
 	private static boolean sSystemUiHooksInstalled;
+	private static boolean sRestartHookInstalled;
 	private static WeChatDecorator.Local sWechat;
 	private static volatile NotificationEnhancer sEnhancer;
 	private static AdapterContext sAdapterContext;
@@ -63,8 +65,11 @@ public final class WeChatHookInstaller {
 		final SharedPreferences pref = ctx.preferences;
 		final ModuleSettings.StartupFlags flags = ModuleSettings.readStartupFlags(pref);
 		final ClassLoader classLoader = ctx.classLoader;
+		// Always expose the guarded restart channel, even while the app switch is off, so the
+		// companion app can actually cold-restart WeChat after toggling the switch.
+		installRestartHook(classLoader);
 		installFrameworkRenderHooks(ctx, flags, pref);
-		if (flags.enhance()) WeChatEnhanceHooks.install(ctx, pref);
+		if (flags.notification() && flags.enhance()) WeChatEnhanceHooks.install(ctx, pref);
 		if (!flags.anyWeChatHook()) {
 			if (BuildConfig.DEBUG) Log.d(TAG, "WeChat hooks skipped by startup flags");
 			return;
@@ -86,7 +91,16 @@ public final class WeChatHookInstaller {
 		sSystemUiHooksInstalled = true;
 		final SharedPreferences pref = ctx.preferences;
 		final ModuleSettings.StartupFlags flags = ModuleSettings.readStartupFlags(pref);
-		installFrameworkRenderHooks(ctx, flags, pref);
+		final boolean qqEnabled = pref != null
+				&& ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED);
+		if (flags.notification() || flags.markdown()) installFrameworkRenderHooks(ctx, flags, pref);
+		if (!flags.notification() && qqEnabled) {
+			// Same appearance hooks serve WeChat conversation cards and QQ image cards; install even
+			// when WeChat is disabled but QQ is enabled.
+			io.github.imnotify.core.render.AppearanceHooks.install(
+					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED),
+					ctx.processName, WeChatHookInstaller::deoptimize, new WeChatAppearanceTransform());
+		}
 	}
 
 	/** Core framework hooks, installed in both WeChat and SystemUI processes for module-owned cards. */
@@ -100,8 +114,34 @@ public final class WeChatHookInstaller {
 		}
 		if (flags.notification()) {
 			io.github.imnotify.core.render.AppearanceHooks.install(
-					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_ENABLED),
+					() -> ModuleSettings.readBoolean(pref, ModuleSettings.KEY_ENABLED)
+							|| ModuleSettings.readBoolean(pref, ModuleSettings.KEY_QQ_ENABLED),
 					ctx.processName, WeChatHookInstaller::deoptimize, new WeChatAppearanceTransform());
+		}
+	}
+
+	private static void installRestartHook(ClassLoader classLoader) {
+		if (sRestartHookInstalled) return;
+		sRestartHookInstalled = true;
+		try {
+			XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
+				@Override protected void afterHookedMethod(MethodHookParam param) {
+					try {
+						Application app = (Application) param.thisObject;
+						Context context = app.getApplicationContext() != null
+								? app.getApplicationContext() : app;
+						HostRestart.install(context);
+						if (sAdapterContext != null && sAdapterContext.appContext() == null)
+							sAdapterContext.attachAppContext(context);
+					} catch (Throwable failure) {
+						XposedBridge.rethrowFrameworkError(failure);
+						Log.w(TAG, "restart_hook_failed type=" + failure.getClass().getSimpleName());
+					}
+				}
+			});
+		} catch (Throwable failure) {
+			XposedBridge.rethrowFrameworkError(failure);
+			Log.w(TAG, "restart_hook_install_failed type=" + failure.getClass().getSimpleName());
 		}
 	}
 
@@ -151,6 +191,7 @@ public final class WeChatHookInstaller {
 						Context context = app.getApplicationContext();
 						if (context == null || !ref.compareAndSet(null, context)) return;
 						if (BuildConfig.DEBUG) Log.d(TAG, "Application.onCreate context=" + context);
+						HostRestart.install(context);
 						ClassLoader wechatLoader = context.getClassLoader() != null ? context.getClassLoader() : classLoader;
 						if (sAdapterContext != null) sAdapterContext.attachAppContext(context);
 						if (flags.notification()) {

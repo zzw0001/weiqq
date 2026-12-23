@@ -46,6 +46,8 @@ final class WeChatConversationNormalizer implements ConversationExtractor {
 			if (extras.getBoolean(NotificationMessages.STORED)) return null;
 			final String channel = notification.getChannelId();
 			if (CHANNEL_MISC.equals(channel) || CHANNEL_DND.equals(channel)) return null;
+			// WeChat group chats are intentionally left as posted by WeChat.
+			if (WeChatGroupPolicy.isGroupNotification(request.context, notification)) return null;
 
 			CharSequence titleValue = extras.getCharSequence(Notification.EXTRA_TITLE);
 			CharSequence textValue = extras.getCharSequence(Notification.EXTRA_TEXT);
@@ -64,12 +66,10 @@ final class WeChatConversationNormalizer implements ConversationExtractor {
 			if (content.isEmpty()) return null;
 
 			final long now = notification.when > 0 ? notification.when : System.currentTimeMillis();
-			String[] split = splitGroupContent(content);
-			final boolean group = split != null;
-			final String messageText = group ? split[1] : content;
+			final String messageText = content;
 			if (messageText.isEmpty()) return null;
-			final String senderName = group ? split[0] : title;
-			final Sender sender = new Sender(group ? "member:" + senderName : "peer:" + title, senderName, false);
+			final String senderName = title;
+			final Sender sender = new Sender("peer:" + title, senderName, false);
 			final String conversationId = title;
 			final String messageId = conversationId + ":" + now + ":" + messageText.length();
 			final boolean imagePlaceholder = isImagePlaceholder(messageText);
@@ -82,25 +82,12 @@ final class WeChatConversationNormalizer implements ConversationExtractor {
 					now, imagePlaceholder ? NormalizedMessage.Kind.IMAGE : NormalizedMessage.Kind.TEXT,
 					image, true, imagePlaceholder);
 			final List<NormalizedMessage> messages = new ArrayList<>(Collections.singletonList(message));
-			return new ConversationSnapshot(WeChatAdapter.ADAPTER_ID, conversationId, title, group,
+			return new ConversationSnapshot(WeChatAdapter.ADAPTER_ID, conversationId, title, false,
 					Sender.self("我"), messages, UNUSED_REPLY_CALLBACK, "回复", true);
 		} catch (Throwable failure) {
 			com.oasisfeng.nevo.xposed.compat.XposedBridge.rethrowFrameworkError(failure);
 			return null;
 		}
-	}
-
-	/** Group notifications render as {@code "sender: message"}; private chats use plain text. */
-	@Nullable
-	static String[] splitGroupContent(String content) {
-		if (content == null) return null;
-		int separator = content.indexOf(": ");
-		if (separator <= 0 || separator > 48) return null;
-		String sender = content.substring(0, separator).trim();
-		if (sender.isEmpty()) return null;
-		String text = content.substring(separator + 2);
-		if (text.isEmpty()) return null;
-		return new String[]{sender, text};
 	}
 
 	static boolean isImagePlaceholder(String text) {

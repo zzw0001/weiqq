@@ -88,4 +88,15 @@ class SettingsRepository(val bridge: RemotePreferenceBridge) {
 		state[ModuleSettings.PREF_IMAGE_WAIT_MS] = clamped.toString()
 		bridge.local.edit().putString(ModuleSettings.PREF_IMAGE_WAIT_MS, clamped.toString()).apply()
 	}
+
+	fun qqImageWaitMillis(): Int {
+		val stored = state[ModuleSettings.PREF_QQ_IMAGE_WAIT_MS] as? String
+		return ImagePolicy.waitMillis(stored)
+	}
+
+	fun setQqImageWaitMillis(value: Int) {
+		val clamped = value.coerceIn(ImagePolicy.MIN_WAIT_MS, ImagePolicy.MAX_WAIT_MS)
+		state[ModuleSettings.PREF_QQ_IMAGE_WAIT_MS] = clamped.toString()
+		bridge.local.edit().putString(ModuleSettings.PREF_QQ_IMAGE_WAIT_MS, clamped.toString()).apply()
+	}
 }

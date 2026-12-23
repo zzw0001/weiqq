@@ -124,8 +124,12 @@ final class WeChatNotificationAppearance {
 
     static void useNativeAvatar(AppearanceHookProfile.Avatar profile, Object style, Notification notification)
             throws IllegalAccessException {
+        final int type = notification.extras.getInt(ConversationClassification.TYPE);
         if (!TEMPLATE_MESSAGING.equals(notification.extras.getString(Notification.EXTRA_TEMPLATE))
-                || notification.extras.getInt(ConversationClassification.TYPE) == ConversationManager.Conversation.TYPE_BOT) return;
+                || type == ConversationManager.Conversation.TYPE_BOT
+                || type == ConversationManager.Conversation.TYPE_GROUP_CHAT
+                || type == ConversationManager.Conversation.TYPE_GC_RECALL
+                || notification.extras.getBoolean(NotificationCompat.EXTRA_IS_GROUP_CONVERSATION)) return;
         Icon icon = notification.getLargeIcon();
         boolean normalizedPrivate = notification.extras.getBoolean(NotificationMessages.STORED)
                 && notification.extras.containsKey(NotificationCompat.EXTRA_IS_GROUP_CONVERSATION)

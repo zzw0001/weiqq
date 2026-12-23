@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import androidx.core.app.Person;
 import androidx.core.graphics.drawable.IconCompat;
 import android.content.Context;
+import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -44,18 +45,27 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 	@Nullable private final RemoteInputReplyProxy replyProxy;
 	@Nullable private final ImagePreviewProvider imageProvider;
 	@Nullable private final ImageLoadCoordinator imageCoordinator;
+	@Nullable private final ConversationAvatarProvider avatarProvider;
 	private final Handler mainHandler = new Handler(Looper.getMainLooper());
 	private final AtomicLong generations = new AtomicLong();
 
 	public GenericNotificationEnhancer(@NonNull String appId, @NonNull ConversationExtractor extractor,
 			@Nullable DirectReplyHandler replyHandler, @Nullable RemoteInputReplyProxy replyProxy,
 			@Nullable ImagePreviewProvider imageProvider, @Nullable ImageLoadCoordinator imageCoordinator) {
+		this(appId, extractor, replyHandler, replyProxy, imageProvider, imageCoordinator, null);
+	}
+
+	public GenericNotificationEnhancer(@NonNull String appId, @NonNull ConversationExtractor extractor,
+			@Nullable DirectReplyHandler replyHandler, @Nullable RemoteInputReplyProxy replyProxy,
+			@Nullable ImagePreviewProvider imageProvider, @Nullable ImageLoadCoordinator imageCoordinator,
+			@Nullable ConversationAvatarProvider avatarProvider) {
 		this.appId = appId;
 		this.extractor = extractor;
 		this.replyHandler = replyHandler;
 		this.replyProxy = replyProxy;
 		this.imageProvider = imageProvider;
 		this.imageCoordinator = imageCoordinator;
+		this.avatarProvider = avatarProvider;
 	}
 
 	@Override @NonNull
@@ -71,11 +81,12 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 			if (latest == null) return EnhancementResult.passthrough();
 
 			long generation = generations.incrementAndGet();
-			Notification.Action replyAction = createReplyAction(request, snapshot, latest, original);
-			Notification built = build(request.context, original, snapshot, generation, replyAction, null);
+			Notification.Action replyAction = createReplyAction(request, snapshot, latest, original, generation);
+			Notification built = build(request.context, original, snapshot, generation, replyAction, null, null);
 			if (built == null) return EnhancementResult.passthrough();
 
 			scheduleImagePreview(request, snapshot, generation, replyAction);
+			scheduleAvatar(request, snapshot, generation, replyAction);
 			return EnhancementResult.replace(built);
 		} catch (Throwable failure) {
 			// Any failure keeps the host notification exactly as posted.
@@ -85,19 +96,20 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 
 	@Nullable
 	private Notification.Action createReplyAction(EnhancementRequest request, ConversationSnapshot snapshot,
-			NormalizedMessage latest, Notification original) {
+			NormalizedMessage latest, Notification original, long generation) {
 		if (!snapshot.isReplyAvailable() || replyHandler == null || replyProxy == null) return null;
 		if (!replyHandler.isAvailable(latest)) return null;
 		DirectReplyHandler.Registration registration = replyHandler.prepare(snapshot, latest, original);
 		if (registration == null) return null;
-		Notification.Action action = replyProxy.createAction(request.id, snapshot.conversationId(),
-				latest.messageId(), registration);
+		Notification.Action action = replyProxy.createAction(request.id, request.tag,
+				snapshot.conversationId(), latest.messageId(), generation, registration);
 		return action;
 	}
 
 	@Nullable
 	private Notification build(Context context, Notification original, ConversationSnapshot snapshot,
-			long generation, @Nullable Notification.Action replyAction, @Nullable android.graphics.Bitmap picture) {
+			long generation, @Nullable Notification.Action replyAction,
+			@Nullable android.graphics.Bitmap picture, @Nullable android.graphics.Bitmap explicitAvatar) {
 		android.graphics.drawable.Icon smallIcon = original.getSmallIcon();
 		if (smallIcon == null) return null;
 		String channelId = original.getChannelId();
@@ -119,6 +131,47 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 				.setVisibility(original.visibility)
 				.setPriority(original.priority);
 
+		// OriginOS/vivo (and stock Android conversation features) rely on the host's original
+		// launch intents and conversation shortcut: keep them byte-for-byte so the notification
+		// stays a real host conversation that supports the mini-window drag-down gesture.
+		try {
+			if (original.fullScreenIntent != null) {
+				builder.setFullScreenIntent(original.fullScreenIntent,
+						(flags & Notification.FLAG_HIGH_PRIORITY) != 0);
+			}
+			final String shortcutId = original.getShortcutId();
+			if (shortcutId != null && !shortcutId.isEmpty()) {
+				builder.setShortcutId(shortcutId);
+			}
+			if (original.getTimeoutAfter() > 0) {
+				builder.setTimeoutAfter(original.getTimeoutAfter());
+			}
+		} catch (Throwable ignored) {
+			// Optional conversation metadata; the notification stays valid without it.
+		}
+
+		// Prefer an adapter-resolved real contact/group avatar; otherwise preserve the host
+		// notification's large icon instead of letting MessagingStyle fall back to the app icon.
+		IconCompat avatarIcon = null;
+		try {
+			android.graphics.Bitmap providerAvatar = explicitAvatar;
+			if ((providerAvatar == null || providerAvatar.isRecycled()) && avatarProvider != null) {
+				providerAvatar = avatarProvider.loadAvatar(context, snapshot);
+			}
+			if (providerAvatar != null && !providerAvatar.isRecycled()) {
+				builder.setLargeIcon(providerAvatar);
+				avatarIcon = IconCompat.createWithBitmap(providerAvatar);
+			} else {
+				final Icon largeIcon = original.getLargeIcon();
+				if (largeIcon != null) {
+					builder.setLargeIcon(largeIcon);
+					avatarIcon = IconCompat.createFromIcon(context, largeIcon);
+				}
+			}
+		} catch (Throwable ignored) {
+			avatarIcon = null;
+		}
+
 		NormalizedMessage latest = snapshot.latestMessage();
 		String latestText = latest == null ? "" : latest.text();
 		if (picture != null && latest != null) {
@@ -128,17 +181,45 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 							.bigPicture(picture)
 							.bigLargeIcon((android.graphics.Bitmap) null));
 		} else {
-			Person self = new Person.Builder().setName(snapshot.self().displayName).setKey(snapshot.self().id).build();
+			IconCompat selfIcon = null;
+			try {
+				android.graphics.Bitmap selfAvatar = avatarProvider == null
+						? null : avatarProvider.loadSelfAvatar(context);
+				if (selfAvatar != null && !selfAvatar.isRecycled()) {
+					selfIcon = IconCompat.createWithBitmap(selfAvatar);
+				}
+			} catch (Throwable ignored) {
+				selfIcon = null;
+			}
+			Person.Builder selfBuilder = new Person.Builder()
+					.setName(snapshot.self().displayName)
+					.setKey(snapshot.self().id);
+			if (selfIcon != null) selfBuilder.setIcon(selfIcon);
+			Person self = selfBuilder.build();
 			NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(self);
 			for (NormalizedMessage message : snapshot.messages()) {
-				Person person = message.sender().self ? null
-						: new Person.Builder().setName(message.sender().displayName).setKey(message.sender().id).build();
+				Person person = null;
+				if (!message.sender().self) {
+					final Person.Builder personBuilder = new Person.Builder()
+							.setName(message.sender().displayName)
+							.setKey(message.sender().id);
+					if (!snapshot.isGroup() && avatarIcon != null) personBuilder.setIcon(avatarIcon);
+					person = personBuilder.build();
+				}
 				String text = message.text().isEmpty() ? " " : message.text();
 				style.addMessage(new NotificationCompat.MessagingStyle.Message(text, message.timestamp(), person));
 			}
 			style.setGroupConversation(snapshot.isGroup());
 			if (snapshot.isGroup() || snapshot.messages().stream().allMatch(m -> m.sender().self))
 				style.setConversationTitle(snapshot.title());
+			else if (original.extras != null) {
+				// Keep the host's own conversation title for 1:1 chats when it provided one.
+				final CharSequence originalTitle = original.extras.getCharSequence(
+						Notification.EXTRA_CONVERSATION_TITLE);
+				if (originalTitle != null && originalTitle.length() > 0) {
+					style.setConversationTitle(originalTitle);
+				}
+			}
 			builder.setStyle(style);
 			builder.setContentText(latestText.isEmpty() ? " " : latestText);
 		}
@@ -147,6 +228,7 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 		owned.putBoolean(OWNED_EXTRA, true);
 		owned.putString(ADAPTER_EXTRA, appId);
 		owned.putLong(GENERATION_EXTRA, generation);
+		owned.putString(CONVERSATION_EXTRA, snapshot.conversationId());
 		builder.addExtras(owned);
 		Notification notification = builder.build();
 
@@ -200,8 +282,53 @@ public final class GenericNotificationEnhancer implements NotificationEnhancer {
 				bitmap.recycle();
 				return; // notification changed or was removed while the image was loading
 			}
-			Notification updated = build(context, active, snapshot, generation, replyAction, bitmap);
+			Notification updated = build(context, active, snapshot, generation, replyAction, bitmap, null);
 			if (updated == null) { bitmap.recycle(); return; }
+			manager.notify(tag, id, updated);
+		} catch (Throwable failure) {
+			if (!bitmap.isRecycled()) bitmap.recycle();
+		}
+	}
+
+	private void scheduleAvatar(EnhancementRequest request, ConversationSnapshot snapshot,
+			long generation, @Nullable Notification.Action replyAction) {
+		if (avatarProvider == null) return;
+		try {
+			final Context appContext = request.context;
+			final int id = request.id;
+			final String tag = request.tag;
+			avatarProvider.requestAvatar(appContext, snapshot, bitmap -> {
+				if (bitmap == null || bitmap.isRecycled()) return;
+				mainHandler.post(() -> publishAvatar(appContext, id, tag, generation, snapshot,
+						replyAction, bitmap));
+			});
+		} catch (Throwable ignored) {
+			// Avatar refresh is best-effort; the posted notification stays valid.
+		}
+	}
+
+	private void publishAvatar(Context context, int id, @Nullable String tag, long generation,
+			ConversationSnapshot snapshot, @Nullable Notification.Action replyAction,
+			android.graphics.Bitmap bitmap) {
+		try {
+			NotificationManager manager = context.getSystemService(NotificationManager.class);
+			if (manager == null) { bitmap.recycle(); return; }
+			Notification active = null;
+			for (android.service.notification.StatusBarNotification sbn : manager.getActiveNotifications()) {
+				if (sbn.getId() == id && java.util.Objects.equals(tag, sbn.getTag())) {
+					active = sbn.getNotification();
+					break;
+				}
+			}
+			if (active == null || active.extras == null
+					|| !active.extras.getBoolean(OWNED_EXTRA, false)
+					|| active.extras.getLong(GENERATION_EXTRA, 0) != generation) {
+				bitmap.recycle();
+				return; // notification changed or was removed while the avatar was loading
+			}
+			Notification updated = build(context, active, snapshot, generation, replyAction, null, bitmap);
+			if (updated == null) { bitmap.recycle(); return; }
+			updated.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
 			manager.notify(tag, id, updated);
 		} catch (Throwable failure) {
 			if (!bitmap.isRecycled()) bitmap.recycle();

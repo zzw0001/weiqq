@@ -1,10 +1,13 @@
 package com.oasisfeng.nevo.decorators.wechat;
 
+import io.github.imnotify.core.ModuleRuntimeInfo;
 import io.github.imnotify.core.render.AppearanceHookProfile;
 import io.github.imnotify.core.text.NotificationMarkdown;
 import android.annotation.SuppressLint;
 import android.app.Notification;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.os.Bundle;
@@ -90,6 +93,25 @@ final class ImagePreviewPresentation {
     }
 
     static AppearanceHookProfile.Image imageCapabilities() { return Capabilities.IMAGE; }
+
+    /**
+     * Returns module ApplicationInfo whose APK path still exists. After the module app is updated
+     * while a host process (especially SystemUI) stays alive, the Xposed-provided ApplicationInfo
+     * can point at the removed old APK directory; querying PackageManager resolves the fresh path.
+     */
+    static ApplicationInfo moduleApplicationInfo(Context context) {
+        ApplicationInfo cached = null;
+        try { cached = com.oasisfeng.nevo.xposed.compat.XposedBridge.getModuleApplicationInfo(); }
+        catch (Throwable ignored) {}
+        if (cached != null && cached.sourceDir != null && new java.io.File(cached.sourceDir).exists()) return cached;
+        if (context != null) try {
+            String pkg = ModuleRuntimeInfo.modulePackage();
+            if (pkg == null || pkg.isEmpty()) pkg = context.getPackageName();
+            ApplicationInfo fresh = context.getPackageManager().getApplicationInfo(pkg, 0);
+            if (fresh != null && fresh.sourceDir != null && new java.io.File(fresh.sourceDir).exists()) return fresh;
+        } catch (Throwable ignored) {}
+        return cached;
+    }
 
     /** Creates module-owned layouts without querying the module package from the host process. */
     static RemoteViews createModuleViews(ApplicationInfo moduleInfo, int layout) {
