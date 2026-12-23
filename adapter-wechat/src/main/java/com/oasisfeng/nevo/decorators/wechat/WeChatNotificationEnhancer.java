@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.oasisfeng.nevo.sdk.Decorating;
 import com.oasisfeng.nevo.sdk.NevoDecoratorService;
@@ -51,7 +52,9 @@ final class WeChatNotificationEnhancer implements NotificationEnhancer {
 			final int id = request.id;
 			// One transaction with the deferred queue: no newer apply may interleave with beforePost.
 			synchronized (wechat) {
-				if (applyLocally(wechat, nm, tag, id, n) == Decorating.StopPost) return EnhancementResult.suppress();
+				final Decorating outcome = applyLocally(wechat, nm, tag, id, n);
+				if (outcome == null) return EnhancementResult.passthrough(); // WeChat group: keep host notification untouched
+				if (outcome == Decorating.StopPost) return EnhancementResult.suppress();
 				Notification outgoing = n;
 				final android.graphics.drawable.Icon originalLargeIcon = n.getLargeIcon();
 				// 用 Notification.Builder 重建通知，确保 actions 被正确序列化
@@ -82,13 +85,14 @@ final class WeChatNotificationEnhancer implements NotificationEnhancer {
 		}
 	}
 
-	private static Decorating applyLocally(LocalDecorator local, NotificationManager nm, String tag, int id, Notification n) {
+	@Nullable private static Decorating applyLocally(WeChatDecorator.Local local, NotificationManager nm,
+			String tag, int id, Notification n) {
 		if (XposedHelpers.getAdditionalInstanceField(n, "pre-applied") != null) {
 			if (BuildConfig.DEBUG) Log.d(TAG, "skip " + n);
 			return Decorating.Unprocessed;
 		}
 		XposedHelpers.setAdditionalInstanceField(n, "pre-applied", true);
-		return local.isDisabled() ? Decorating.Unprocessed : local.apply(nm, tag, id, n);
+		return local.isDisabled() ? Decorating.Unprocessed : local.applyOrLeaveGroupNative(nm, tag, id, n);
 	}
 
 	/** True when the notification carries an inline reply input, i.e. the rebuild workaround is needed. */

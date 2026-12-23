@@ -12,6 +12,7 @@
 ### 微信 8.0.80 通知增强
 - 通知重建、直接回复（RemoteInput）、通知图片预览与普通压缩图拉取（不请求原图）、Unicode Emoji 保留、语音转文字写入通知。
 - 通知移除 / 已读联动、回复与通知去重。
+- 微信群聊通知保持微信原生样式，不做重建或接管。
 
 ### 微信扩展功能
 - 自动勾选原图、聊天语音自动转文本、去除发送图片限制、消息左滑引用（左滑至对方头像触发，带滑动动效与引用徽标）。
@@ -75,7 +76,7 @@ app ──► adapter-wechat ──► core
 
 ## OriginOS 小窗兼容
 
-通知重建保留宿主 contentIntent/deleteIntent/fullScreenIntent、channelId、shortcutId 与标准 MessagingStyle，不注入自定义 RemoteViews；直接回复 PendingIntent 使用独立 requestCode 号段，保障 vivo OriginOS 小横条下拉小窗手势。QQ 群聊保持原生通知。
+通知重建保留宿主 contentIntent/deleteIntent/fullScreenIntent、channelId、shortcutId 与标准 MessagingStyle，不注入自定义 RemoteViews；直接回复 PendingIntent 使用独立 requestCode 号段，保障 vivo OriginOS 小横条下拉小窗手势。微信与 QQ 群聊保持原生通知。
 
 真机验证清单见 `docs/originos-mini-window-checklist.md`。
 
