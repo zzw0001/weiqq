@@ -18,7 +18,7 @@ import io.github.imnotify.core.media.ImagePolicy;
 public final class ModuleSettings {
 	public static final String GROUP = "settings";
 	public static final String SCHEMA_VERSION_KEY = "settings_schema_version";
-	public static final int CURRENT_SCHEMA_VERSION = 30;
+	public static final int CURRENT_SCHEMA_VERSION = 31;
 
 	// Global / UI-only.
 	public static final String KEY_MODULE_ENABLED = "module.enabled";
@@ -235,6 +235,8 @@ public final class ModuleSettings {
 				|| KEY_MARKDOWN.equals(key) || KEY_CLAWBOT_FORWARD.equals(key)
 				|| KEY_PHYSICAL_KEYBOARD_ENTER_IME.equals(key)
 				|| KEY_WX_ANTI_REVOKE.equals(key)
+				// Moments ad-blocking interacts with WeChat's ad/close UI; keep it explicit opt-in.
+				|| KEY_WX_MOMENTS_BLOCK_ADS.equals(key)
 				|| KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK.equals(key)
 				|| KEY_QQ_ENHANCE_MULTI_SELECT_RECALL.equals(key)
 				|| KEY_QQ_ENHANCE_ANTI_REVOKE.equals(key)
@@ -427,6 +429,8 @@ public final class ModuleSettings {
 		if (schemaVersion < 30) {
 			for (String key : WECHAT_SLIM_ME_KEYS) values.put(key, defaultValue(key));
 		}
+		// Schema 31 turns the old default-on Moments ad-block baseline off once (opt-in feature).
+		if (schemaVersion < 31) values.put(KEY_WX_MOMENTS_BLOCK_ADS, false);
 		// Schema 19/20 introduce QQ enhancement switches; never overwrite a stored choice.
 		for (String key : QQ_ENHANCE_KEYS) values.putIfAbsent(key, defaultValue(key));
 		for (String key : QQ_SLIM_SIDEBAR_KEYS) values.putIfAbsent(key, defaultValue(key));

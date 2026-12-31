@@ -21,12 +21,14 @@ public class ModuleSettingsTest {
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_MARKDOWN));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_CORE_PIPELINE));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_WX_ANTI_REVOKE));
+		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_WX_MOMENTS_BLOCK_ADS));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_ANTI_REVOKE));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_MULTI_SELECT_RECALL));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_FLASH_PIC));
 		assertFalse(ModuleSettings.defaultValue(ModuleSettings.KEY_QQ_ENHANCE_REMOVE_QR_LOGIN_CHECK));
 		for (String key : ModuleSettings.WECHAT_ENHANCE_KEYS) {
-			if (ModuleSettings.KEY_WX_ANTI_REVOKE.equals(key)) continue;
+			if (ModuleSettings.KEY_WX_ANTI_REVOKE.equals(key)
+					|| ModuleSettings.KEY_WX_MOMENTS_BLOCK_ADS.equals(key)) continue;
 			assertTrue("WeChat feature should default on: " + key, ModuleSettings.defaultValue(key));
 		}
 		for (String key : ModuleSettings.QQ_ENHANCE_KEYS) {
@@ -140,6 +142,20 @@ public class ModuleSettingsTest {
 			assertEquals("slim-me option should default on after upgrade: " + key,
 					Boolean.TRUE, migrated.get(key));
 		}
+	}
+
+	@Test public void schema31TurnsMomentsAdBlockOffForOldDefaultOnState() {
+		Map<String, Boolean> old = new LinkedHashMap<>();
+		old.put(ModuleSettings.KEY_ENABLED, true);
+		old.put(ModuleSettings.KEY_WX_MOMENTS_BLOCK_ADS, true);
+		Map<String, Boolean> migrated = ModuleSettings.migratedLocalValues(old, 30);
+		assertEquals(Boolean.TRUE, migrated.get(ModuleSettings.KEY_ENABLED));
+		assertEquals(Boolean.FALSE, migrated.get(ModuleSettings.KEY_WX_MOMENTS_BLOCK_ADS));
+		// Once on schema 31, an explicit opt-in is preserved by later reads/migrations.
+		Map<String, Boolean> explicit = new LinkedHashMap<>(migrated);
+		explicit.put(ModuleSettings.KEY_WX_MOMENTS_BLOCK_ADS, true);
+		assertEquals(Boolean.TRUE,
+				ModuleSettings.migratedLocalValues(explicit, 31).get(ModuleSettings.KEY_WX_MOMENTS_BLOCK_ADS));
 	}
 
 	@Test public void mergePrefersLocalThenRemoteThenDefault() {
