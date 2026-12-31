@@ -2,7 +2,11 @@ package com.oasisfeng.nevo.decorators.wechat;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.util.Log;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -21,6 +25,7 @@ import java.util.function.Supplier;
 /** Uses WeChat's account-aware avatar service; never guesses an account directory or contact name. */
 final class WeChatAvatar {
     private volatile Method lookup;
+    private volatile Context appContext;
 
     @FunctionalInterface
     interface Scheduler { void post(Runnable task, long delayMillis); }
@@ -169,6 +174,7 @@ final class WeChatAvatar {
 
     void initialize(Context context, ClassLoader loader) {
         lookup = null;
+        appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         try {
             WeChatProfileSelector.BuildId build = WeChatProfileSelector.BuildId.ofWeChat(context);
             if (!supported(build.versionName, build.versionCode)) return;
@@ -177,23 +183,72 @@ final class WeChatAvatar {
         } catch (Exception failure) { logFailure(failure); }
     }
 
-    boolean available() { return lookup != null; }
+    boolean available() { return lookup != null || appContext != null; }
 
     Bitmap load(String talker) {
-        Method method = lookup;
-        if (method == null || talker == null || talker.isEmpty() || (talker.contains("@") && !talker.endsWith("@chatroom"))) return null;
-        try {
-            Bitmap bitmap = (Bitmap) method.invoke(null, talker);
-            // WeChat owns and may recycle its cached bitmap. Keep an independent notification copy.
-            return bitmap == null || bitmap.isRecycled() ? null : bitmap.copy(Bitmap.Config.ARGB_8888, false);
-        } catch (IllegalAccessException | IllegalArgumentException failure) {
-            lookup = null;
-            logFailure(failure);
-            return null;
-        } catch (InvocationTargetException | RuntimeException failure) {
-            logFailure(failure);
-            return null;
+        if (talker == null || talker.isEmpty() || (talker.contains("@") && !talker.endsWith("@chatroom"))) return null;
+        final Method method = lookup;
+        if (method != null) {
+            try {
+                Bitmap bitmap = (Bitmap) method.invoke(null, talker);
+                // WeChat owns and may recycle its cached bitmap. Keep an independent notification copy.
+                if (bitmap != null && !bitmap.isRecycled()) return bitmap.copy(Bitmap.Config.ARGB_8888, false);
+            } catch (IllegalAccessException | IllegalArgumentException failure) {
+                lookup = null;
+                logFailure(failure);
+            } catch (InvocationTargetException | RuntimeException failure) {
+                logFailure(failure);
+            }
         }
+        // Fallback: WeChat stores cached avatars as <dataDir>/MicroMsg/avatar/<md5>/user_<md5>.png.
+        final Bitmap local = loadLocalAvatar(appContext, talker);
+        if (BuildConfig.DEBUG) Log.d("WeChat.Avatar", "source=local_avatar hit=" + (local != null));
+        return local;
+    }
+
+    static Bitmap loadLocalAvatar(Context context, String username) {
+        if (context == null || username == null || username.isEmpty()) return null;
+        try {
+            final String md5 = md5Hex(username);
+            final String leaf = "user_" + md5 + ".png";
+            final File dataDir = context.getDataDir();
+            final java.util.List<File> candidates = new java.util.ArrayList<>();
+            if (dataDir != null) {
+                // Current WeChat layout (single flat avatar directory).
+                candidates.add(new File(dataDir, "MicroMsg/avatar/" + md5 + "/" + leaf));
+                // Legacy account-hash layout.
+                final File micro = new File(dataDir, "MicroMsg");
+                final File[] accounts = micro.listFiles();
+                if (accounts != null) {
+                    for (File account : accounts) {
+                        if (!account.isDirectory() || account.getName().length() <= 16 || account.getName().equals("avatar")) continue;
+                        candidates.add(new File(account, "avatar/" + md5.substring(0, 2) + "/"
+                                + md5.substring(2, 4) + "/" + leaf));
+                        candidates.add(new File(account, "avatar/" + md5 + "/" + leaf));
+                    }
+                }
+            }
+            final File external = context.getExternalFilesDir(null);
+            if (external != null) candidates.add(new File(external, "MicroMsg/avatar/" + md5 + "/" + leaf));
+            for (File file : candidates) {
+                if (!file.isFile()) continue;
+                final Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
+                if (bitmap != null && !bitmap.isRecycled()) return bitmap;
+            }
+        } catch (Throwable failure) {
+            if (BuildConfig.DEBUG) Log.d("WeChat.Avatar", "source=local_avatar_failed type=" + failure.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    private static String md5Hex(String value) throws Exception {
+        final byte[] digest = MessageDigest.getInstance("MD5").digest(value.getBytes(StandardCharsets.UTF_8));
+        final char[] hex = new char[digest.length * 2];
+        for (int i = 0; i < digest.length; i++) {
+            hex[i * 2] = Character.forDigit((digest[i] >>> 4) & 0xf, 16);
+            hex[i * 2 + 1] = Character.forDigit(digest[i] & 0xf, 16);
+        }
+        return new String(hex);
     }
 
     private static void logFailure(Exception failure) {

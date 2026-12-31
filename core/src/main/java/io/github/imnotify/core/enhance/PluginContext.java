@@ -15,6 +15,7 @@ public final class PluginContext {
 	private final String tag;
 	private final HookRegistry hooks = new HookRegistry();
 	private final boolean primaryProcess;
+	private volatile HookFailureStore failures;
 
 	public PluginContext(@NonNull AdapterContext adapter, @NonNull String tag) {
 		this.adapter = adapter;
@@ -33,6 +34,17 @@ public final class PluginContext {
 	public HookRegistry hooks() { return hooks; }
 
 	@Nullable public Context appContext() { return adapter.appContext(); }
+
+	@NonNull public HookFailureStore failures() {
+		HookFailureStore current = failures;
+		if (current != null) return current;
+		synchronized (this) {
+			if (failures == null) {
+				failures = HookFailureStore.forInjectedContext(appContext());
+			}
+			return failures;
+		}
+	}
 
 	/** Releases every hook tracked by this plugin through {@link #hooks()}. */
 	public void release() { hooks.releaseAll(); }

@@ -39,6 +39,9 @@ public final class WeChatAdapter implements ImAdapter {
 	}
 
 	@Override public void installSecondaryProcess(@NonNull AdapterContext context) {
+		if (context.preferences == null
+				|| !io.github.imnotify.core.config.ModuleSettings.readBoolean(
+						context.preferences, io.github.imnotify.core.config.ModuleSettings.KEY_ENABLED)) return;
 		WeChatEnhanceHooks.install(context, context.preferences);
 	}
 

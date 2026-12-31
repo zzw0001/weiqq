@@ -22,7 +22,7 @@ import io.github.imnotify.core.config.ModuleSettings;
  * Incoming message anti-revoke for WeChat 8.0.80.
  *
  * The original message row is kept untouched and a centered local system notice is inserted right
- * after it, e.g.  "ZwZ" 尝试撤回上一条信息[已阻止]  (same style as the reference anti-recall UI).
+ * after it, e.g.  "昵称" 尝试撤回上一条信息[已阻止]  (same style as the reference anti-recall UI).
  *
  * Path 1 (primary): BigBallSysCmdMsgConsumer.doRevokeMsg (w41.u.c) rewrites the original message
  * row into a recall notice, inserts a system message and fires RevokeMsgEvent. Returning early

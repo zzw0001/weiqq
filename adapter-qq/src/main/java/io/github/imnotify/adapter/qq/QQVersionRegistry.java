@@ -4,27 +4,55 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.github.imnotify.core.adapter.Feature;
 import io.github.imnotify.core.adapter.VersionRange;
 
 /**
- * QQ exact-version registry. Deliberately EMPTY in phase 1: no QQ obfuscated class name or
- * method signature has been verified on a real APK yet. Every future entry must carry
- * versionName + versionCode + full runtime signature validation before it is added here.
- *
- * TODO(QQ): confirm with JADX + real device and register exact entries for:
- *  - reply receiver / RemoteInput result key / native reply PendingIntent route
- *  - message identity (server id, talker, sender) source
- *  - thumbnail path producer and normal compressed image downloader (never original)
- *  - optional read/recall/voice hooks
+ * QQ exact-version registry. Only APK-verified versionName + versionCode entries are registered.
+ * QQ 9.2.70 (13350): notification enhancement, internal text reply through
+ * IMsgSendHelper.sendText(peerUid, chatType, content), and notification image preview /
+ * non-original compressed-thumb fetch through the kernel msg service. The media profile validates
+ * every runtime signature before any host-internal call; any mismatch degrades to the original
+ * notification.
  */
 public final class QQVersionRegistry {
 	private static final Map<String, List<VersionRange>> RANGES = new LinkedHashMap<>();
+	private static final Map<String, Set<String>> ENHANCE_FEATURES = new LinkedHashMap<>();
+
+	static {
+		final EnumSet<Feature> notificationFeatures = EnumSet.of(
+				Feature.NOTIFICATION_ENHANCEMENT,
+				Feature.DIRECT_REPLY,
+				Feature.IMAGE_PREVIEW,
+				Feature.NORMAL_IMAGE_FETCH);
+		RANGES.put("9.2.70/13350", Collections.singletonList(new VersionRange(
+				"QQ 9.2.70 notification core", "9.2.70", 13350L, 13350L, notificationFeatures)));
+		ENHANCE_FEATURES.put("9.2.70/13350", Collections.unmodifiableSet(new LinkedHashSet<>(
+				Arrays.asList(QQEnhanceProfile.ID_HIDE_QQ_SHOW,
+						QQEnhanceProfile.ID_BLOCK_AI_EGG_ANIMATION,
+						QQEnhanceProfile.ID_DISABLE_RIGHT_DRAWER,
+						QQEnhanceProfile.ID_SLIM_SIDEBAR,
+						QQEnhanceProfile.ID_DISABLE_HOT_UPDATE,
+						QQEnhanceProfile.ID_SKIP_QR_LOGIN_WAIT,
+						QQEnhanceProfile.ID_REMOVE_QR_LOGIN_CHECK,
+						QQEnhanceProfile.ID_AUTO_ORIGINAL,
+						QQEnhanceProfile.ID_DOWNLOAD_REDIRECT,
+						QQEnhanceProfile.ID_CHAT_VOICE_TO_TEXT,
+						QQEnhanceProfile.ID_PLUS_MENU,
+						QQEnhanceProfile.ID_MULTI_SELECT_RECALL,
+						QQEnhanceProfile.ID_ANTI_REVOKE,
+						QQEnhanceProfile.ID_FLASH_PIC,
+						QQEnhanceProfile.ID_DISABLE_CRASH_REPORT))));
+	}
 
 	private QQVersionRegistry() {}
 
@@ -54,5 +82,13 @@ public final class QQVersionRegistry {
 
 	public static boolean isEmpty() {
 		return RANGES.isEmpty();
+	}
+
+	/** True only when this exact build profile registered the QQ enhancement id. */
+	public static boolean supportsEnhance(@Nullable String versionName, long versionCode,
+			@NonNull String enhanceId) {
+		if (versionName == null) return false;
+		final Set<String> features = ENHANCE_FEATURES.get(versionName + "/" + versionCode);
+		return features != null && features.contains(enhanceId);
 	}
 }

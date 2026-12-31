@@ -10,6 +10,7 @@ public interface NotificationEnhancer {
 	String OWNED_EXTRA = "imnotify.owned";
 	String ADAPTER_EXTRA = "imnotify.adapter";
 	String GENERATION_EXTRA = "imnotify.generation";
+	String CONVERSATION_EXTRA = "imnotify.conversation";
 
 	@NonNull EnhancementResult enhance(@NonNull EnhancementRequest request);
 }

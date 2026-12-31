@@ -1,5 +1,7 @@
 package io.github.imnotify.adapter.qq;
 
+import android.app.KeyguardManager;
+import android.content.Context;
 import android.graphics.BitmapFactory;
 
 import androidx.annotation.NonNull;
@@ -20,19 +22,25 @@ import io.github.imnotify.core.model.ImageQuality;
 import io.github.imnotify.core.model.ImageRef;
 
 /**
- * QQ image source placeholder. Phase 1 only understands local paths that an adapter
- * normalizer explicitly puts into the standardized ImageRef; it never touches QQ private
- * storage or databases.
- *
- * TODO(QQ): implement normal compressed image lookup after confirming:
- *  - QQ message -> local thumbnail / normal compressed file path producer
- *  - QQ normal image download API (must never request the original image)
+ * QQ image source. Local candidates come from ImageRef paths and the resolved PicElement's
+ * non-original thumb paths. The normal compressed lookup asks QQ's kernel for the BIG_THUMB
+ * (thumbSize 720, downloadType 2) tier only; original images are never requested.
  */
 final class QQImagePreviewProvider implements ImagePreviewProvider {
 	private final AdapterContext adapterContext;
+	@Nullable private final Context appContext;
+	@Nullable private final QQImageDownloader downloader;
 
 	QQImagePreviewProvider(@NonNull AdapterContext adapterContext) {
+		this(adapterContext, null, null, null);
+	}
+
+	QQImagePreviewProvider(@NonNull AdapterContext adapterContext, @Nullable Context appContext,
+			@Nullable QQKernelBridge bridge, @Nullable QQMediaProfile profile) {
 		this.adapterContext = adapterContext;
+		this.appContext = appContext;
+		this.downloader = appContext != null && bridge != null && profile != null
+				? new QQImageDownloader(appContext, bridge, profile) : null;
 	}
 
 	@Override public boolean isEnabled() {
@@ -41,19 +49,36 @@ final class QQImagePreviewProvider implements ImagePreviewProvider {
 
 	@Override @NonNull
 	public List<ImageCandidate> candidates(@NonNull ImageRequest request) {
-		ImageRef image = request.image();
-		List<ImageCandidate> result = new ArrayList<>(2);
+		if (isKeyguardLocked()) return Collections.emptyList();
+		final ImageRef image = request.image();
+		final List<ImageCandidate> result = new ArrayList<>(4);
 		add(result, image.thumbnailPath(), ImageQuality.THUMBNAIL);
 		add(result, image.localPath(), image.availableQuality() == ImageQuality.UNKNOWN
 				? ImageQuality.HD_THUMBNAIL : image.availableQuality());
+		if (downloader != null) {
+			for (ImageCandidate candidate : downloader.cachedCandidates(request)) addUnique(result, candidate);
+		}
 		return result.isEmpty() ? Collections.emptyList() : result;
 	}
 
 	@Override @Nullable
 	public ImageCandidate fetchNormalCompressed(@NonNull ImageRequest request, long timeoutMillis) {
-		// TODO(QQ): requires a version-registered, signature-validated QQ media source.
-		// No class names are guessed here and the original image is never requested.
-		return null;
+		if (!isEnabled() || timeoutMillis <= 0 || downloader == null || isKeyguardLocked()) return null;
+		try {
+			return downloader.fetchNormalCompressed(request, timeoutMillis);
+		} catch (Throwable failure) {
+			return null;
+		}
+	}
+
+	private boolean isKeyguardLocked() {
+		if (appContext == null) return false;
+		try {
+			final KeyguardManager manager = (KeyguardManager) appContext.getSystemService(Context.KEYGUARD_SERVICE);
+			return manager != null && manager.isKeyguardLocked();
+		} catch (Throwable ignored) {
+			return false;
+		}
 	}
 
 	private static void add(List<ImageCandidate> out, @Nullable String path, ImageQuality quality) {
@@ -66,7 +91,12 @@ final class QQImagePreviewProvider implements ImagePreviewProvider {
 		options.inJustDecodeBounds = true;
 		try { BitmapFactory.decodeFile(path, options); } catch (RuntimeException failure) { return; }
 		if (options.outWidth <= 0 || options.outHeight <= 0) return;
-		out.add(new ImageCandidate(path, size, file.lastModified(), options.outWidth, options.outHeight,
+		addUnique(out, new ImageCandidate(path, size, file.lastModified(), options.outWidth, options.outHeight,
 				options.outMimeType, quality));
+	}
+
+	private static void addUnique(List<ImageCandidate> out, ImageCandidate candidate) {
+		for (ImageCandidate existing : out) if (existing.path.equals(candidate.path)) return;
+		out.add(candidate);
 	}
 }

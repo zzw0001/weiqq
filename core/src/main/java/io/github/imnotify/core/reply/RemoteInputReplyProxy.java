@@ -36,13 +36,17 @@ import io.github.imnotify.core.model.ReplyCallback;
 public final class RemoteInputReplyProxy {
 	private static final String TAG = "ImNotify.ReplyProxy";
 	private static final long DEDUPE_TTL_MS = 5000L;
+	// Dedicated reply-request-code band; never shares a requestCode with any contentIntent /
+	// deleteIntent so RemoteInput delivery stays independent of the conversation launch intent.
+	private static final int REPLY_REQUEST_CODE_BASE = 0x69570000;
 
 	public interface Listener {
 		/**
 		 * Called on the main thread after a reply was dispatched.
 		 * @param dispatched local dispatch success, not network delivery.
 		 */
-		void onReplyFinished(int notificationId, @NonNull String conversationId, @NonNull String messageId,
+		void onReplyFinished(int notificationId, @Nullable String tag, long generation,
+				@NonNull String conversationId, @NonNull String messageId,
 				@NonNull CharSequence text, boolean dispatched);
 	}
 
@@ -66,9 +70,19 @@ public final class RemoteInputReplyProxy {
 	@NonNull
 	public Notification.Action createAction(int notificationId, @NonNull String conversationId,
 			@NonNull String messageId, @NonNull DirectReplyHandler.Registration registration) {
+		return createAction(notificationId, null, conversationId, messageId, 0L, registration);
+	}
+
+	/** Builds a reply action with the notification tag and generation for stable post-reply updates. */
+	@NonNull
+	public Notification.Action createAction(int notificationId, @Nullable String tag,
+			@NonNull String conversationId, @NonNull String messageId, long generation,
+			@NonNull DirectReplyHandler.Registration registration) {
 		ensureRegistered();
-		String key = notificationId + "|" + messageId + "|" + sequence.incrementAndGet();
-		pending.put(key, new PendingReply(notificationId, conversationId, messageId, registration));
+		int seq = sequence.incrementAndGet();
+		String key = notificationId + "|" + messageId + "|" + seq;
+		pending.put(key, new PendingReply(notificationId, tag, generation, conversationId,
+				messageId, registration));
 		while (pending.size() > 128) {
 			String oldest = pending.keySet().iterator().next();
 			if (oldest.equals(key)) break;
@@ -79,8 +93,8 @@ public final class RemoteInputReplyProxy {
 				// Data makes every proxy PendingIntent distinct without relying on request codes.
 				.setData(Uri.fromParts("imnotify", "reply", key))
 				.putExtra("imnotify.replyKey", key);
-		PendingIntent target = PendingIntent.getBroadcast(context, 0, proxy,
-				NotificationActions.mutablePendingIntentFlags());
+		PendingIntent target = PendingIntent.getBroadcast(context, REPLY_REQUEST_CODE_BASE + seq,
+				proxy, NotificationActions.mutablePendingIntentFlags());
 		return NotificationActions.buildReplyAction(target, registration.resultKey(),
 				registration.label(), registration.choices(), null);
 	}
@@ -117,15 +131,17 @@ public final class RemoteInputReplyProxy {
 		String dedupeKey = key + ":" + input;
 		if (!recentSubmissions.add(dedupeKey)) return;
 		mainHandler.postDelayed(() -> recentSubmissions.remove(dedupeKey), DEDUPE_TTL_MS);
-		// One reply per action generation; a new notification update registers a fresh key.
-		pending.remove(key, reply);
+		// Keep the pending registration for this action generation: SystemUI may reuse the same
+		// notification action after the first local reply echo, so a second reply from the same
+		// notification must still dispatch instead of being silently dropped.
 		try {
 			reply.registration.dispatch(input, (dispatched, reason) -> {
 				if (listener != null) {
 					mainHandler.post(() -> {
 						try {
-							listener.onReplyFinished(reply.notificationId, reply.conversationId,
-									reply.messageId, input, dispatched);
+							listener.onReplyFinished(reply.notificationId, reply.tag,
+									reply.generation, reply.conversationId, reply.messageId,
+									input, dispatched);
 						} catch (RuntimeException ignored) {}
 					});
 				}
@@ -147,13 +163,18 @@ public final class RemoteInputReplyProxy {
 
 	private static final class PendingReply {
 		final int notificationId;
+		@Nullable final String tag;
+		final long generation;
 		final String conversationId;
 		final String messageId;
 		final DirectReplyHandler.Registration registration;
 
-		PendingReply(int notificationId, String conversationId, String messageId,
+		PendingReply(int notificationId, @Nullable String tag, long generation,
+				String conversationId, String messageId,
 				DirectReplyHandler.Registration registration) {
 			this.notificationId = notificationId;
+			this.tag = tag;
+			this.generation = generation;
 			this.conversationId = conversationId;
 			this.messageId = messageId;
 			this.registration = registration;
